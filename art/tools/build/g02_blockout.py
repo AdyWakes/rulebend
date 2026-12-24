@@ -124,23 +124,7 @@ def build():
             bpy.data.collections["LANE"].objects.link(o)
         o.location = (x, -2.6, 0.003)
 
-    remove("block_light")
-    lights = bpy.data.collections["LIGHTS"]
-    for y in ROWS:
-        name = f"block_light_{y}"
-        if name not in bpy.data.objects:
-            light = bpy.data.lights.new(name, "AREA")
-            o = bpy.data.objects.new(name, light)
-            lights.objects.link(o)
-        o = bpy.data.objects[name]
-        o.data.shape, o.data.size, o.data.size_y, o.data.energy = "RECTANGLE", 86, 0.15, 1300
-        o.location = (15, y, 7.45)
-        # The covers shine sideways and up too. These stand for that light until G5.
-        up = bpy.data.objects.get(name + "_up") or bpy.data.objects.new(name + "_up", bpy.data.lights.new(name + "_up", "AREA"))
-        if not up.users_collection:
-            lights.objects.link(up)
-        up.data.shape, up.data.size, up.data.size_y, up.data.energy = "RECTANGLE", 86, 0.15, 260
-        up.location, up.rotation_euler = (15, y, 7.65), (math.pi, 0, 0)
+    build_lights()
 
     scene = bpy.context.scene
     bpy.data.collections["REF"].hide_render = True  # the stand-ins of G1
@@ -149,3 +133,17 @@ def build():
     back.inputs[1].default_value = 0.0
     # Low, beside the launcher, along the whole lane to the yellow zone.
     camera("HERO", (-8.4, -2.9, 0.9), (9, 0.6, 0.9), 28)
+
+
+def build_lights():
+    """One light for each lamp, as in G5. They share their data. "up" stands for the glow of the covers."""
+    remove("block_light")
+    lights = bpy.data.collections["LIGHTS"]
+    for kind, energy, z, turn in (("down", 46, 7.45, 0), ("up", 9, 7.65, math.pi)):
+        light = bpy.data.lights.new(f"block_light_{kind}", "AREA")
+        light.shape, light.size, light.size_y, light.energy = "RECTANGLE", 1.5, 0.12, energy
+        for y in ROWS:
+            for x in range(-27, 58, 3):
+                o = bpy.data.objects.new(f"block_light_{kind}_{x}_{y}", light)
+                lights.objects.link(o)
+                o.location, o.rotation_euler = (x, y, z), (turn, 0, 0)

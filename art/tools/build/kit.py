@@ -280,7 +280,7 @@ def remove(*names):
             data = obj.data
             bpy.data.objects.remove(obj)
             if data and data.users == 0:
-                (bpy.data.lights if isinstance(data, bpy.types.Light) else bpy.data.meshes).remove(data)
+                {bpy.types.Mesh: bpy.data.meshes}.get(type(data), bpy.data.lights if isinstance(data, bpy.types.Light) else bpy.data.curves).remove(data)
 
 
 def camera(name, location, aim, lens=35):
@@ -331,3 +331,94 @@ def save():
     assert path.replace("\\", "/").endswith("art/source/lab.blend"), path
     bpy.ops.wm.save_mainfile(compress=True)
     return not bpy.data.is_dirty
+
+
+def image(name, colour=False):
+    path = os.path.join(TEXTURES, name + ".png")
+    if not os.path.exists(path):
+        path = os.path.join(TEXTURES, name + ".jpg")
+    img = bpy.data.images.get(name)
+    if img is None:
+        img = bpy.data.images.load(path)
+        img.name = name
+    img.filepath = bpy.path.relpath(path)
+    img.reload()
+    img.colorspace_settings.name = "sRGB" if colour else "Non-Color"
+    return img
+
+
+class Nodes:
+    """Short words for shader nodes. `tex` returns the colour socket; `split` its three channels."""
+
+    def __init__(self, name):
+        self.material = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+        self.material.use_nodes = True
+        self.tree = self.material.node_tree
+        self.tree.nodes.clear()
+        self.out = self.new("ShaderNodeOutputMaterial")
+        self.bsdf = self.new("ShaderNodeBsdfPrincipled")
+        self.link(self.bsdf.outputs[0], self.out.inputs[0])
+
+    def new(self, kind, **settings):
+        node = self.tree.nodes.new(kind)
+        for key, value in settings.items():
+            setattr(node, key, value)
+        return node
+
+    def link(self, a, b):
+        self.tree.links.new(a, b)
+
+    def put(self, socket, value):
+        if isinstance(value, bpy.types.NodeSocket):
+            self.link(value, socket)
+        elif isinstance(value, (tuple, list)):
+            socket.default_value = (*value, 1) if len(value) == 3 and len(socket.default_value) == 4 else value
+        else:
+            socket.default_value = (value,) * len(socket.default_value) if hasattr(socket.default_value, "__len__") else value
+
+    def tex(self, name, scale=(1, 1), offset=(0, 0), turn=0, colour=False, extension="REPEAT", uv="UVMap"):
+        """scale: tiles per metre. The offset is in metres."""
+        coord = self.new("ShaderNodeUVMap", uv_map=uv)
+        m = self.new("ShaderNodeMapping", vector_type="POINT")
+        m.inputs["Scale"].default_value = (*scale, 1)
+        m.inputs["Location"].default_value = (offset[0] * scale[0], offset[1] * scale[1], 0)
+        m.inputs["Rotation"].default_value = (0, 0, turn)
+        self.link(coord.outputs[0], m.inputs[0])
+        t = self.new("ShaderNodeTexImage", image=image(name, colour), extension=extension)
+        self.link(m.outputs[0], t.inputs[0])
+        return t.outputs[0]
+
+    def split(self, colour):
+        s = self.new("ShaderNodeSeparateColor")
+        self.link(colour, s.inputs[0])
+        return s.outputs[0], s.outputs[1], s.outputs[2]
+
+    def math(self, operation, a, b=0.0, c=0.0, clamp=False):
+        n = self.new("ShaderNodeMath", operation=operation, use_clamp=clamp)
+        for socket, value in zip(n.inputs, (a, b, c)):
+            self.put(socket, value)
+        return n.outputs[0]
+
+    def mix(self, factor, a, b, blend="MIX"):
+        n = self.new("ShaderNodeMix", data_type="RGBA", blend_type=blend)
+        self.put(n.inputs[0], factor)
+        self.put(n.inputs[6], a)
+        self.put(n.inputs[7], b)
+        return n.outputs[2]
+
+    def times(self, colour, factor):
+        n = self.new("ShaderNodeVectorMath", operation="SCALE")
+        self.put(n.inputs[0], colour)
+        self.put(n.inputs["Scale"], factor)
+        return n.outputs[0]
+
+    def normal(self, colour, strength=1.0):
+        n = self.new("ShaderNodeNormalMap", uv_map="UVMap")
+        n.inputs["Strength"].default_value = strength
+        self.link(colour, n.inputs["Color"])
+        return n.outputs[0]
+
+    def set(self, **inputs):
+        for key, value in inputs.items():
+            self.put(self.bsdf.inputs[key.replace("_", " ")], value)
+        return self.material
