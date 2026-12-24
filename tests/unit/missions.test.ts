@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import longJump from "../../src/missions/long-jump.ts";
+import onTheLine from "../../src/missions/on-the-line.ts";
 import { checksOf, watch, type Verdict } from "../../src/sim/checks.ts";
 import type { GameMission } from "../../src/sim/mission.ts";
 import type { ParamName, Settings } from "../../src/sim/params.ts";
@@ -51,6 +52,17 @@ const missions: Expected[] = [
     below: "Less than 1 cm too far",
     above: "65 cm short",
     bonus: [6.7, 7.4],
+  },
+  {
+    // The front stops after 144 / (19.6 * friction) metres.
+    mission: onTheLine,
+    slider: "friction",
+    step: 0.01,
+    atDefault: "24 cm too far",
+    wins: [0.62, 0.73],
+    below: "4 cm too far",
+    above: "7 cm short",
+    bonus: [0.66, 0.68],
   },
 ];
 

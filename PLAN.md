@@ -92,6 +92,7 @@ What `npm run solve` found, where the built mission differs from the numbers abo
 | # | Winning range | Bonus | Why it differs |
 |---|---|---|---|
 | 1 | gravity 5.6 to 7.4 | 6.7 to 7.4 | The front corner of the car touches first. It reaches about 65 cm further than the formula, which treats the car as a point. |
+| 2 | friction 0.62 to 0.73 | 0.66 to 0.68 | It does not. |
 
 - Mission 1: the glass stands 12.5 m past the zone, not 3 m. The car lands at about 14 m/s and needs 14 m or more to brake, so a closer pane would break on every win. The platform begins 12 m after the ramp, so the default run lands on it and is really about 6 m short. Its wheels lock on landing, and a buffer stops it at the end.
 
