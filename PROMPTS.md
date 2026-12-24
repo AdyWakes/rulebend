@@ -206,9 +206,11 @@ use a correction factor. Also prove these two facts with tests:
 
 **C6. The car** (xhigh)
 ```
-Build the car in src/sim: box body 4.0 x 1.7 x 1.2 m, 1000 kg, four cylinder wheels
-of radius 0.32 m on hinge joints, wheelbase 2.5 m, low centre of mass. Mission
-options: launch speed, locked wheels, steady motor force on all four wheels.
+Build the car in src/sim: box body 4.0 x 1.7 x 1.2 m, 1000 kg, four wheels of radius
+0.32 m on hinge joints, wheelbase 2.5 m, low centre of mass. The wheels use ball
+colliders, because cylinders roll away by themselves (PLAN.md section 14, limit 5).
+The picture shows normal wheels, drawn on top of the balls. Mission options: launch
+speed, locked wheels, steady motor force on all four wheels.
 Do not use the raycast vehicle controller. No wheel may touch the body.
 Tests: rolls straight for 30 m within 5 cm; stays stable at zero gravity; no jitter
 at rest; survives friction 0 and 1.5, and bounciness 0.95, without exploding.

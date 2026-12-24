@@ -1,8 +1,8 @@
 import RAPIER from "@dimforge/rapier3d-deterministic-compat";
-import { CAR, addCar, carIds, type CarOptions } from "./car.ts";
-import { applyDrag, type Drag } from "./forces.ts";
+import { CAR, addCar, carIds, lockWheels, turned, type CarOptions } from "./car.ts";
+import { applyDrag, type Air, type Drag } from "./forces.ts";
 import { toValue, type Settings } from "./params.ts";
-import { FIXED_STEP } from "./runner.ts";
+import { FIXED_STEP, stepsIn } from "./step.ts";
 
 /** Metres, y is up. */
 export type Vec3 = readonly [x: number, y: number, z: number];
@@ -70,8 +70,25 @@ export type MissionObject = ObjectBase &
       } & CarOptions)
   );
 
+/** From `at` seconds after the start the wind has this speed, in m/s, whatever the slider says. */
+export interface WindChange {
+  readonly at: number;
+  readonly wind: number;
+}
+
+/** What the physics needs to know about a mission. `PlayableMission` adds the goal. */
 export interface Mission {
   readonly objects: readonly MissionObject[];
+  /** In order of time. Until the first one the wind follows the slider. */
+  readonly windChanges?: readonly WindChange[];
+}
+
+/** One place where an object really touches another one. */
+export interface Touch {
+  /** The id of the other object. */
+  readonly object: string;
+  /** On the surface of the other object. */
+  readonly point: Vec3;
 }
 
 /** Loads the physics engine. Await it once before creating a SimWorld. */
@@ -89,11 +106,17 @@ export class SimWorld {
   #values: PhysicalValues;
   #physics: RAPIER.World;
   #bodies: ReadonlyMap<string, RAPIER.RigidBody>;
+  /** The id of the object that each collider belongs to. */
+  #owners: ReadonlyMap<RAPIER.ColliderHandle, string>;
+  #steps = 0;
+  /** The cars whose wheels lock when they touch something, until that happens. */
+  #unlocked: readonly LockingCar[];
 
   constructor(mission: Mission, settings: Settings) {
     this.#mission = mission;
     this.#values = physicalValues(settings);
-    [this.#physics, this.#bodies] = build(mission, this.#values);
+    [this.#physics, this.#bodies, this.#owners] = build(mission, this.#values);
+    this.#unlocked = mission.objects.filter(locksOnTouch);
   }
 
   /** The Rapier world. `reset` replaces it, so do not hold on to it. */
@@ -109,14 +132,73 @@ export class SimWorld {
     return this.#bodies;
   }
 
-  /** Advances by exactly one fixed step. */
+  /** How many steps have been played since the start. */
+  get steps(): number {
+    return this.#steps;
+  }
+
+  /**
+   * Advances by exactly one fixed step. Everything a mission does at a set moment happens in here,
+   * between two steps, so it can never depend on the frame rate.
+   */
   step(): void {
+    const air = this.#airNow();
     for (const object of this.#mission.objects) {
       const body = this.#bodies.get(object.id);
       const mass = object.type === "car" ? CAR.bodyMass : object.mass;
-      if (body && object.drag && mass !== undefined) applyDrag(body, object.drag, mass, this.#values.air);
+      if (body && object.drag && mass !== undefined) applyDrag(body, object.drag, mass, air);
     }
     this.#physics.step();
+    this.#steps++;
+
+    this.#unlocked = this.#unlocked.filter((car) => {
+      if (!this.touches(car.id).some(({ object }) => object === car.lockWheelsOnTouching)) return true;
+      lockWheels(this.#physics, this.#partsOf(car.id));
+      return false;
+    });
+  }
+
+  /** The last wind change that is due, or else the slider. */
+  #airNow(): Air {
+    const { air } = this.#values;
+    const change = this.#mission.windChanges?.findLast(({ at }) => stepsIn(at) <= this.#steps);
+    return change ? { ...air, wind: change.wind } : air;
+  }
+
+  /** The body of an object. For a car also its four wheels, with the body of the car first. */
+  #partsOf(id: string): RAPIER.RigidBody[] {
+    const isCar = this.#mission.objects.some((object) => object.id === id && object.type === "car");
+    return (isCar ? carIds(id) : [id]).map((part) => {
+      const body = this.#bodies.get(part);
+      if (!body) throw new Error(`There is no object "${id}"`);
+      return body;
+    });
+  }
+
+  /**
+   * Where an object touched others in the last step. The wheels count as part of their car. At
+   * high speed the point can be up to one step of travel late: 7 cm at 16 m/s.
+   */
+  touches(id: string): Touch[] {
+    const touches: Touch[] = [];
+    for (const part of this.#partsOf(id)) {
+      const collider = part.collider(0);
+      const others: RAPIER.Collider[] = [];
+      this.#physics.contactPairsWith(collider, (other) => others.push(other));
+      for (const other of others) {
+        const { x, y, z } = other.translation();
+        this.#physics.contactPair(collider, other, (manifold, flipped) => {
+          for (let i = 0; i < manifold.numContacts(); i++) {
+            // Rapier lists a contact from about 2 cm away. It is a touch once the two overlap or push.
+            if (manifold.contactDist(i) > 0 && !(manifold.contactImpulse(i) > 0)) continue;
+            const local = flipped ? manifold.localContactPoint1(i) : manifold.localContactPoint2(i);
+            const [dx, dy, dz] = turned(other.rotation(), [local!.x, local!.y, local!.z]);
+            touches.push({ object: this.#owners.get(other.handle)!, point: [x + dx, y + dy, z + dz] });
+          }
+        });
+      }
+    }
+    return touches;
   }
 
   /** Changes the sliders, also while objects are moving, touching or asleep. */
@@ -139,7 +221,9 @@ export class SimWorld {
   /** Puts every object back at its start. Keeps the slider values. */
   reset(): void {
     this.free();
-    [this.#physics, this.#bodies] = build(this.#mission, this.#values);
+    [this.#physics, this.#bodies, this.#owners] = build(this.#mission, this.#values);
+    this.#steps = 0;
+    this.#unlocked = this.#mission.objects.filter(locksOnTouch);
   }
 
   /** Releases Rapier's memory. The world cannot be used, or reset, after this. */
@@ -148,16 +232,31 @@ export class SimWorld {
   }
 }
 
+type LockingCar = Extract<MissionObject, { type: "car" }> & { readonly lockWheelsOnTouching: string };
+
+const locksOnTouch = (object: MissionObject): object is LockingCar =>
+  object.type === "car" && object.lockWheelsOnTouching !== undefined;
+
 function build(
-  { objects }: Mission,
+  { objects, windChanges = [] }: Mission,
   { gravity, friction, bounciness }: PhysicalValues,
-): [RAPIER.World, ReadonlyMap<string, RAPIER.RigidBody>] {
+): [RAPIER.World, ReadonlyMap<string, RAPIER.RigidBody>, ReadonlyMap<RAPIER.ColliderHandle, string>] {
   // Everything that can throw comes before the world exists, so nothing is left unfreed.
   const ids = new Set<string>();
   for (const id of objects.flatMap(({ id, type }) => (type === "car" ? carIds(id) : id))) {
     if (ids.has(id)) throw new Error(`Two objects have the id "${id}"`);
     ids.add(id);
   }
+  for (const { id, lockWheelsOnTouching: target } of objects.filter(locksOnTouch)) {
+    if (target === id || !objects.some((object) => object.id === target)) {
+      throw new Error(`"${id}" locks its wheels on touching "${target}", which is no other object`);
+    }
+  }
+  windChanges.forEach(({ at, wind }, i) => {
+    if (!Number.isFinite(wind) || !(at >= (windChanges[i - 1]?.at ?? 0))) {
+      throw new Error(`Wind change ${i + 1} needs a speed, and a time that is not before the last one`);
+    }
+  });
 
   const physics = new RAPIER.World(gravity);
   physics.timestep = FIXED_STEP;
@@ -168,6 +267,7 @@ function build(
 
   // Always in mission order, because Rapier's result depends on the order of creation.
   const bodies = new Map<string, RAPIER.RigidBody>();
+  const owners = new Map<RAPIER.ColliderHandle, string>();
   // Both sides of a contact always hold the slider value, and Min returns one of the two
   // unchanged. So the value used in the contact is exactly the slider value.
   const addCollider = (desc: RAPIER.ColliderDesc, body: RAPIER.RigidBody) => {
@@ -182,6 +282,7 @@ function build(
     if (object.type === "car") {
       const parts = addCar(physics, object.position, unitRotation(object), object, addCollider);
       carIds(object.id).forEach((id, i) => bodies.set(id, parts[i]!));
+      for (const part of parts) owners.set(part.collider(0).handle, object.id);
       continue;
     }
     const body = physics.createRigidBody(bodyDesc(object));
@@ -199,8 +300,9 @@ function build(
     }
     addCollider(collider, body);
     bodies.set(object.id, body);
+    owners.set(body.collider(0).handle, object.id);
   }
-  return [physics, bodies];
+  return [physics, bodies, owners];
 }
 
 /** Rapier bends the shape if the length is not exactly 1, and typed digits are rounded. */

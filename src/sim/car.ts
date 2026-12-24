@@ -28,6 +28,8 @@ export interface CarOptions {
   readonly launchSpeed?: number;
   /** The wheels cannot turn, so the car slides. */
   readonly lockedWheels?: boolean;
+  /** The wheels lock at the end of the step in which any part of the car first touches this object. */
+  readonly lockWheelsOnTouching?: string;
   /** Steady push in newtons, shared by all four wheels, until the car reaches its top speed. */
   readonly motorForce?: number;
 }
@@ -117,6 +119,28 @@ export function addCar(
   return [body, ...wheels];
 }
 
+/** Locks the wheels of a moving car at the angle they have now. Takes the parts from `addCar`. */
+export function lockWheels(physics: RAPIER.World, [body, ...wheels]: readonly RAPIER.RigidBody[]): void {
+  for (const wheel of wheels) {
+    const hinges: number[] = [];
+    physics.impulseJoints.forEachJointHandleAttachedToRigidBody(wheel.handle, (handle) => hinges.push(handle));
+    const hinge = physics.getImpulseJoint(hinges[0]!);
+    const anchor = hinge.anchor1();
+    physics.removeImpulseJoint(hinge, true);
+
+    // How far the wheel has turned about its axle, seen from the body. A hard landing can tilt it
+    // a little as well. That part is left out, so the lock holds the wheel straight.
+    const [a, b] = [body!.rotation(), wheel.rotation()];
+    const z = a.w * b.z - a.z * b.w - a.x * b.y + a.y * b.x;
+    const w = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;
+    const length = Math.sqrt(z * z + w * w);
+    const turn = { x: 0, y: 0, z: z / length, w: w / length };
+    physics
+      .createImpulseJoint(RAPIER.JointData.fixed(anchor, turn, CENTRE, NO_TURN), body!, wheel, true)
+      .setContactsEnabled(false);
+  }
+}
+
 const CENTRE = { x: 0, y: 0, z: 0 };
 const NO_TURN = { x: 0, y: 0, z: 0, w: 1 };
 
@@ -125,7 +149,7 @@ function withMass(collider: RAPIER.ColliderDesc, mass: number, centreY: number, 
 }
 
 /** Turns `v` by the quaternion `q`, with plain arithmetic so every device gets the same digits. */
-function turned(q: RAPIER.Rotation, [x, y, z]: Vec3): [number, number, number] {
+export function turned(q: RAPIER.Rotation, [x, y, z]: Vec3): [number, number, number] {
   const a = 2 * (q.y * z - q.z * y);
   const b = 2 * (q.z * x - q.x * z);
   const c = 2 * (q.x * y - q.y * x);

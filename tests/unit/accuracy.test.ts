@@ -1,7 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-deterministic-compat";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Drag } from "../../src/sim/forces.ts";
-import { FIXED_STEP } from "../../src/sim/runner.ts";
+import { FIXED_STEP } from "../../src/sim/step.ts";
 import { loadPhysics, type MissionObject, type SimWorld, type Vec3 } from "../../src/sim/world.ts";
 import { bodyOf, create, run } from "./simHelpers.ts";
 

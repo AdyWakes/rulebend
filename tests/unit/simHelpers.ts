@@ -1,18 +1,31 @@
 import { afterEach, expect } from "vitest";
 import { defaultSettings, toSteps, type ParamName, type Settings } from "../../src/sim/params.ts";
-import { FIXED_STEP } from "../../src/sim/runner.ts";
+import { Runner, type PlayableMission } from "../../src/sim/runner.ts";
+import { stepsIn } from "../../src/sim/step.ts";
 import { SimWorld, type Mission, type MissionObject } from "../../src/sim/world.ts";
 
-const open: SimWorld[] = [];
+const open: { free(): void }[] = [];
 afterEach(() => {
-  for (const world of open.splice(0)) world.free();
+  for (const item of open.splice(0)) item.free();
 });
+
+/** Frees it after the test. */
+export function track<T extends { free(): void }>(item: T): T {
+  open.push(item);
+  return item;
+}
 
 /** Builds a world that is freed after the test. Settings are real values, not steps. */
 export function create(objects: readonly MissionObject[], values: Partial<Settings> = {}): SimWorld {
-  const world = new SimWorld({ objects }, settingsOf(values));
-  open.push(world);
-  return world;
+  return track(new SimWorld({ objects }, settingsOf(values)));
+}
+
+/** Plays a mission until it has passed or failed. */
+export function play(mission: PlayableMission, values: Partial<Settings> = {}): Runner {
+  const runner = track(new Runner(mission, settingsOf(values)));
+  runner.start();
+  while (runner.state === "running") runner.step();
+  return runner;
 }
 
 export function settingsOf(values: Partial<Settings>): Settings {
@@ -27,7 +40,7 @@ export function bodyOf(world: SimWorld, id: string) {
 }
 
 /** How many steps that takes. Tests say how long they last, so they do not depend on the step. */
-export const seconds = (time: number): number => Math.round(time / FIXED_STEP);
+export const seconds = stepsIn;
 
 export function run(world: SimWorld, steps: number): void {
   for (let i = 0; i < steps; i++) world.step();
@@ -39,6 +52,21 @@ export const movingBodies = (world: SimWorld) => [...world.bodies.values()].filt
 export const SLOPE = [0, 0, 0.17364817766693033, 0.984807753012208] as const;
 export const SIN_20 = 0.3420201433256687;
 export const COS_20 = 0.9396926207859084;
+
+export const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** Flat ground, a smooth curve of radius 10 m, then straight up at 20 degrees to a height of 2 m. */
+export function ramp(): Extract<MissionObject, { type: "track" }> {
+  const [radius, degrees, pieces] = [10, 20, 100];
+  const profile: [number, number][] = [[-60, 0]];
+  for (let i = 0; i <= pieces; i++) {
+    const angle = radians((degrees * i) / pieces);
+    profile.push([radius * Math.sin(angle), radius * (1 - Math.cos(angle))]);
+  }
+  const [x, y] = profile.at(-1)!;
+  profile.push([x + (2 - y) / Math.tan(radians(degrees)), 2]);
+  return { id: "ramp", type: "track", position: [0, 0, 0], profile, width: 6 };
+}
 
 export const floor: MissionObject = { id: "floor", type: "box", position: [0, -0.5, 0], size: [200, 1, 200] };
 

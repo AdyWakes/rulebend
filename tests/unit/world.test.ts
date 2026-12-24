@@ -1,7 +1,7 @@
 import type RAPIER from "@dimforge/rapier3d-deterministic-compat";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PARAMS, defaultSettings, toValue, type ParamName, type Settings } from "../../src/sim/params.ts";
-import { SimWorld, loadPhysics, type MissionObject } from "../../src/sim/world.ts";
+import { SimWorld, loadPhysics, type Mission, type MissionObject } from "../../src/sim/world.ts";
 import {
   COS_20,
   SIN_20,
@@ -16,6 +16,7 @@ import {
   run,
   seconds,
   settingsOf,
+  track,
 } from "./simHelpers.ts";
 
 /** All the memory Rapier has. It can grow but never shrinks. */
@@ -106,6 +107,19 @@ describe("memory", () => {
       world.reset();
     };
     for (let i = 0; i < 5; i++) playAndReset(); // reach the normal working size
+    const before = megabytes();
+    for (let i = 0; i < 200; i++) playAndReset();
+    expect(megabytes()).toBe(before);
+  });
+
+  it("200 resets do not grow memory when a car locks its wheels in every run", () => {
+    const car = { id: "car", type: "car", position: [0, 0.8, 0], launchSpeed: 9, lockWheelsOnTouching: "floor" } as const;
+    const world = create([floor, car]);
+    const playAndReset = () => {
+      run(world, seconds(0.1));
+      world.reset();
+    };
+    for (let i = 0; i < 5; i++) playAndReset();
     const before = megabytes();
     for (let i = 0; i < 200; i++) playAndReset();
     expect(megabytes()).toBe(before);
@@ -318,6 +332,102 @@ describe("a real contact uses the slider values", () => {
     } while (rebound < impact); // while it is still speeding up downwards
     expect(impact).toBeLessThan(-7); // a real fall of 2.75 m
     expect(Math.abs(rebound / -impact - bounciness)).toBeLessThanOrEqual(0.02 * bounciness + 1e-6);
+  });
+});
+
+describe("touches", () => {
+  const ball = { id: "ball", type: "ball", position: [0, 0.25, 0], radius: 0.25, mass: 1 } as const;
+
+  it("nothing while falling, then the exact spot on the ground", () => {
+    const world = create([floor, { ...ball, position: [3, 2, -1], velocity: [4, 0, 0] }], { airDensity: 0 });
+    let centre = bodyOf(world, "ball").translation();
+    while (world.touches("ball").length === 0) {
+      expect(centre.y).toBeGreaterThan(0.25);
+      centre = bodyOf(world, "ball").translation();
+      world.step();
+    }
+    expect(world.steps * (1 / 240)).toBeCloseTo(Math.sqrt((2 * 1.75) / 9.8), 1);
+    const [{ object, point }] = world.touches("ball") as [ReturnType<typeof world.touches>[number]];
+    expect(object).toBe("floor");
+    expect([point[0], point[1], point[2]].map((n) => +n.toFixed(3))).toEqual([+centre.x.toFixed(3), 0, -1]);
+  });
+
+  // Rapier already lists a contact at a distance of 2 cm.
+  it.each([
+    { gap: 0.001, touched: false },
+    { gap: -0.001, touched: true },
+  ])("a ball that rolls past a wall with a gap of $gap m: $touched", ({ gap, touched }) => {
+    const wall: MissionObject = { id: "wall", type: "box", position: [2, 0.5, -0.75 - gap], size: [1, 1, 1] };
+    const world = create([floor, wall, { ...ball, velocity: [5, 0, 0] }], { airDensity: 0 });
+    let touches = false;
+    for (let i = 0; i < seconds(1); i++) {
+      world.step();
+      touches ||= world.touches("ball").some(({ object }) => object === "wall");
+    }
+    expect(bodyOf(world, "ball").translation().x).toBeGreaterThan(3); // it got past
+    expect(touches).toBe(touched);
+  });
+
+  it("the wheels of a car count as the car, from both sides", () => {
+    const world = create([floor, { id: "car", type: "car", position: [0, 0.8, 0] }, { ...ball, position: [1.25, 0.25, -1.32] }]);
+    run(world, 2);
+    expect(new Set(world.touches("car").map(({ object }) => object))).toEqual(new Set(["floor", "ball"]));
+    expect(world.touches("ball").map(({ object }) => object)).toContain("car");
+  });
+
+  it("refuses an object that does not exist", () => {
+    expect(() => create([floor]).touches("ball")).toThrow('"ball"');
+  });
+});
+
+describe("wind that changes at set times", () => {
+  const ball: MissionObject = {
+    id: "ball", type: "ball", position: [0, 0, 0], radius: 0.25, mass: 1, drag: { coefficient: 0.47, area: 0.196 },
+  };
+  const windy = (windChanges: Mission["windChanges"], values: Partial<Settings> = {}) =>
+    track(new SimWorld({ objects: [ball], windChanges: windChanges! }, settingsOf({ gravity: 0, ...values })));
+  /** The change of speed in every step. */
+  const pushes = (world: SimWorld, steps: number) =>
+    Array.from({ length: steps }, () => {
+      const before = bodyOf(world, "ball").linvel().x;
+      world.step();
+      return Math.sign(bodyOf(world, "ball").linvel().x - before);
+    });
+
+  it("a gust begins and ends on the exact step", () => {
+    const sign = pushes(windy([{ at: 0.5, wind: 20 }, { at: 1, wind: -20 }]), seconds(1.5));
+    expect(sign.slice(0, 120)).toEqual(Array(120).fill(0)); // the slider says no wind
+    expect(sign.slice(120, 240)).toEqual(Array(120).fill(1));
+    expect(sign.slice(240, 360)).toEqual(Array(120).fill(-1));
+  });
+
+  it("the slider counts until the first change, and not after it", () => {
+    const sign = pushes(windy([{ at: 0.5, wind: 0 }], { wind: 20 }), seconds(1));
+    expect(sign.slice(0, 120)).toEqual(Array(120).fill(1));
+    expect(sign.slice(120)).toEqual(Array(120).fill(-1)); // still air slows it down
+
+    const gust = windy([{ at: 0, wind: 20 }]); // from the first step, whatever the slider does
+    gust.setSettings(settingsOf({ gravity: 0, wind: -30 }));
+    expect(pushes(gust, 10)).toEqual(Array(10).fill(1));
+  });
+
+  it("gives the same digits as moving the slider by hand at that step, also after a reset", () => {
+    const world = windy([{ at: 0.5, wind: 20 }, { at: 1, wind: 0 }]);
+    const first = record(world, seconds(2));
+    const byHand = windy([]);
+    const expected = [0, 20, 0, 0].flatMap((wind) => {
+      byHand.setSettings(settingsOf({ gravity: 0, wind }));
+      return record(byHand, seconds(0.5));
+    });
+    expect(firstDifference(expected, first)).toBe("none");
+    world.reset();
+    expect(firstDifference(expected, record(world, seconds(2)))).toBe("none");
+  });
+
+  it("refuses times that go back, and a wind that is no number", () => {
+    expect(() => windy([{ at: 2, wind: 5 }, { at: 1, wind: 0 }])).toThrow("Wind change 2");
+    expect(() => windy([{ at: -1, wind: 5 }])).toThrow("Wind change 1");
+    expect(() => windy([{ at: 1, wind: NaN }])).toThrow("Wind change 1");
   });
 });
 

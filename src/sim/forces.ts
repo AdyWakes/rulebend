@@ -1,5 +1,5 @@
 import type RAPIER from "@dimforge/rapier3d-deterministic-compat";
-import { FIXED_STEP } from "./runner.ts";
+import { FIXED_STEP } from "./step.ts";
 
 /** How strongly the air grips one object. */
 export interface Drag {

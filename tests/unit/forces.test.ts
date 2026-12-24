@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { dragForce, type Air, type Drag } from "../../src/sim/forces.ts";
 import type { Settings } from "../../src/sim/params.ts";
-import { FIXED_STEP } from "../../src/sim/runner.ts";
+import { FIXED_STEP } from "../../src/sim/step.ts";
 import { loadPhysics, type MissionObject, type SimWorld, type Vec3 } from "../../src/sim/world.ts";
 import {
   bodyOf,

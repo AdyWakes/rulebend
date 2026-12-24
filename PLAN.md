@@ -90,8 +90,10 @@ Numbers are starting values from the formulas. The mission tester (section 6) mu
 - The winning range should cover roughly 4% to 25% of the slider. Smaller is annoying, larger is luck.
 - The goal must be readable from the scene in 3 seconds: a painted line, a flag, a glowing zone.
 - A failed run must show *how close* you were ("4.2 m short").
+- Ramps and platforms for the car are at least 3 m wide. All other objects stay at least 25 cm from the sides of its path, because its wheels reach further out than the picture shows.
 - No loose cylinders, such as drums. They roll away by themselves, see limit 5 in section 14.
 - Curved ramps and hills are one smooth collider (object type `track`), never boxes joined together. See limit 6.
+- The whole ground on the car's route is one object. Where another one has to follow, make it 1 cm lower. A flush joint throws the car into the air, see limit 6.
 - Mission 7's landing zone must allow for the measured landing scatter: from 1.5% short to 2.6% long of the formula, measured from the end of the lip. See limit 8.
 
 ---
@@ -118,7 +120,9 @@ src/
     forces.ts      drag and wind
     params.ts      slider definitions, steps, limits
     car.ts         the car: body, wheels, hinges and motor
-    runner.ts      fixed-step loop, pass or fail
+    step.ts        the length of one step
+    checks.ts      the pass checks and their "how close" sentences
+    runner.ts      fixed-step loop, pass or fail, recording
   missions/    one data file per mission
   render/      scene, lighting, materials, effects, camera
   ui/          sliders, goal text, results, mission select
@@ -142,10 +146,11 @@ CREDITS.md     source and licence of every asset
 **The car**
 - Four real wheel colliders on hinge joints with a simple box body, so friction and bounciness affect it naturally.
 - The wheels collide as balls, because cylinders roll away by themselves. Limit 5 in section 14 has the comparison. The picture still shows normal wheels.
-- A ball reaches 23 cm past the side of the body. Keep crates, walls and glass at least 25 cm away from the sides of the car's path.
+- A ball reaches 23 cm past the side of the body. The mission rules in section 4 say how much room the car needs.
 - 1000 kg in total: 920 kg body, four wheels of 20 kg. The motor pushes steadily up to 20 m/s.
 - Do not use a raycast vehicle controller. Its suspension behaves oddly at zero gravity and ignores the bounciness slider.
 - Launch it by setting its speed on the first step.
+- `lockWheelsOnTouching: "platform"` locks the wheels in the step in which the car first touches that object. For mission 11.
 
 **Mission file shape**
 ```ts
@@ -154,14 +159,17 @@ export default {
   title: "Long Jump",
   goal: "Land the car on the far platform",
   objects: [ /* type, position, rotation, size, mass, material */ ],
+  windChanges: [{ at: 0, wind: 28 }, { at: 4, wind: 0 }], // optional: a gust of 4 s that no slider changes
   sliders: { gravity: { unlocked: true } },
-  pass: { type: "restsInZone", object: "car", zone: "platform", seconds: 1 },
+  zones: { platform: { x: [20, 28] } },
+  pass: { type: "restsInZone", object: "car", zone: "platform", seconds: 1 }, // or a list: all must pass
   timeLimit: 15,
   sliderTarget: 1,
   bonus: { type: "notBroken", object: "glass" },
   why: "Half the gravity, about double the distance."
 }
 ```
+`src/sim/checks.ts` describes every pass check. `src/sim/runner.ts` ends a run early when everything lies still and no wind change is still to come. It fails when an object that the goal needs leaves the yard. Other objects may leave.
 
 ---
 
@@ -369,6 +377,15 @@ Rounding the edges does not help. Prompt C6 compared wheel shapes on a simple te
 
 **Limit 6: balls catch on the joints between boxes, so build curves as one `track`.**
 A hollow ball on a hill made of boxes lost 8 to 74% of its jump, at random, because it hit the hidden edge of the next box. Every curved ramp or hill must be one smooth collider, never joined boxes: use the object type `track`, for example for the hill in mission 7 and the curved entry in mission 8. It is one smooth surface, with Rapier's fix for inner edges switched on. Turn the curve by at most about 0.25° per point.
+The car catches on joints too, even on flat ground. Its wheels crossed the joint between two floors of exactly the same height, 16 runs each:
+
+| Second floor | 5 m/s | 16 m/s |
+|---|---|---|
+| Same height, car rolling | thrown up 2 cm | thrown up 35 to 47 cm |
+| Same height, wheels locked | up to 4 cm | 19 to 124 cm |
+| 1 cm lower, rolling or locked | 0 | 0 |
+| No joint, one box or one `track` | 0 | 0 |
+
 `world.ts` also sets `maxCcdSubsteps` to 2. With Rapier's default of 1, a ball that moves more than a quarter of its radius per step (15 m/s for a 0.25 m ball, 6 m/s for a 0.1 m ball) is held back in the curve. A 0.1 m ball lost up to 44% of its energy. Keep that line.
 
 **Limit 7: a bounce can start a few centimetres too low. Not solved.**
@@ -388,6 +405,9 @@ The end of a ramp holds an object until the next step, up to 1/240 s too long. M
 
 **Limit 9: a flat hit between wide faces can bounce back too fast. Not solved.**
 Rapier works out bounciness one contact point after the other, so a face that hits flat with all its corners comes back at the wrong speed, with spin ([Rapier issue 1089](https://github.com/dimforge/rapier/issues/1089), open). At bounciness 0.95 a box of 4 x 1.2 x 1.7 m hit a wall and came back 16 to 22% faster than it arrived, instead of 5% slower. The car gained up to 25% energy in such a hit. Balls are right, and the car landing on its wheels stays within about 2%. No setting changes it. It never builds up: the car lost energy overall in every 20 second crash test, also at zero gravity. Do not design a mission around how far a crate or the car's body bounces back.
+
+**Limit 10: a rolling ball never quite stops. Not solved.**
+Rapier has no rolling friction, so only air slows a ball down, and slow air hardly pushes. The beach ball, started at 3 m/s on flat ground in normal air, still rolls at 8 cm/s after a minute. `restsInZone` asks for less than 1 cm/s, so a ball on a flat surface does not pass it. Mission 5 needs a place where the ball gets stuck. On a flat 4 m roof with a lip it never came to rest in 60 seconds. With a gap of 30 cm across the middle of the roof it did every time, after 3 to 10 seconds, whether it arrived at 0.5 or 5 m/s. Boxes and the car with locked wheels stop properly.
 
 Limits 3, 7 and 8 all come from the length of the step. We went from 1/120 s to 1/240 s because of them. It doubled the fastest roll and cut most bounce and jump errors, for twice the physics work per second. It made limits 4 (creep) and 5 (rolling drums) worse.
 

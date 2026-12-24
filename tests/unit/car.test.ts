@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { CAR, carIds } from "../../src/sim/car.ts";
 import { loadPhysics, type MissionObject, type SimWorld } from "../../src/sim/world.ts";
-import { bodyOf, create, floor, run, seconds, settingsOf } from "./simHelpers.ts";
+import { bodyOf, create, firstDifference, floor, radians, ramp, record, run, seconds, settingsOf } from "./simHelpers.ts";
 
 /*
  * The car of prompt C6. Why its wheels collide as balls is in PLAN.md section 14, limit 5: every
@@ -14,7 +14,6 @@ type Car = Extract<MissionObject, { type: "car" }>;
 type Values = Parameters<typeof create>[1];
 
 const NO_AIR = { airDensity: 0 };
-const radians = (degrees: number) => (degrees * Math.PI) / 180;
 
 /** Turned left by `degrees`, seen from above. */
 const heading = (degrees: number) => [0, Math.sin(radians(degrees / 2)), 0, Math.cos(radians(degrees / 2))] as const;
@@ -157,6 +156,78 @@ describe("locked wheels", () => {
   });
 });
 
+describe("wheels that lock on touching an object", () => {
+  /** A road 1 m above a long pad. The car drives off its end and lands on the pad. */
+  const road: MissionObject = { id: "road", type: "box", position: [-50, 0.5, 0], size: [100, 1, 6] };
+  const pad: MissionObject = { id: "pad", type: "box", position: [100, -0.5, 0], size: [200, 1, 6] };
+  const jump = { position: [-10, 1 + CAR.rideHeight, 0], launchSpeed: 16, lockWheelsOnTouching: "pad" } as const;
+  /** How far each wheel has turned about its axle, seen from the body, in degrees. */
+  const turns = ([body, ...wheels]: ReturnType<typeof carOn>["parts"]) =>
+    wheels.map((wheel) => {
+      const [a, b] = [body!.rotation(), wheel.rotation()];
+      const [z, w] = [a.w * b.z - a.z * b.w - a.x * b.y + a.y * b.x, a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z];
+      return (2 * Math.atan2(z, w) * 180) / Math.PI;
+    });
+  /** The largest of the four, also when a wheel passes 360 degrees. */
+  const turnedSince = (before: number[], after: number[]) =>
+    Math.max(...after.map((turn, i) => Math.abs(((turn - before[i]! + 540) % 360) - 180)));
+
+  it.each([
+    { name: "a normal landing", values: {} },
+    { name: "a hard landing with full grip and bounce", values: { friction: 1.5, bounciness: 0.95, gravity: 25 } },
+  ])("turn freely until the very step of the first touch, and never again: $name", ({ values }) => {
+    const { world, parts } = carOn([road, pad], jump, values);
+    const touchesPad = () => world.touches("car").some(({ object }) => object === "pad");
+    let before = turns(parts);
+    for (world.step(); !touchesPad(); world.step()) {
+      if (world.steps > seconds(5)) throw new Error("it never landed");
+      const now = turns(parts);
+      if (world.steps > 1) expect(turnedSince(before, now)).toBeGreaterThan(8); // 50 rad/s is 12 degrees a step
+      before = now;
+    }
+    expect(world.steps).toBeGreaterThan(seconds(0.5)); // it rolled on the road first, which did not lock them
+
+    const locked = turns(parts);
+    for (let i = 0; i < seconds(5); i++) {
+      world.step();
+      expect(turnedSince(locked, turns(parts))).toBeLessThan(0.1);
+      expect(hingeGap(world)).toBeLessThan(0.03);
+      for (const wheel of carIds("car").slice(1)) if (touching(world, "car", wheel)) throw new Error("a wheel touches the body");
+    }
+    expect(hingeGap(world)).toBeLessThan(0.001);
+  });
+
+  it.each([0.3, 0.6, 1.5])("then stop it within 2%% of v²/(2μg): friction %d", (friction) => {
+    for (const launchSpeed of [12, 16]) {
+      const { world, car } = carOn([floor], { launchSpeed, lockWheelsOnTouching: "floor" }, { friction });
+      run(world, seconds(8));
+      expect(Math.abs(car.linvel().x)).toBeLessThan(0.001);
+      expect(Math.abs(car.translation().x / (launchSpeed ** 2 / (2 * friction * 9.8)) - 1)).toBeLessThan(0.02);
+    }
+  });
+
+  it("never lock when the car touches something else", () => {
+    const { world, parts } = carOn([road, { ...pad, id: "other" }, { ...pad, position: [100, -9, 0] }], jump);
+    run(world, seconds(1.5));
+    expect(world.touches("car").map(({ object }) => object)).toContain("other");
+    const before = turns(parts);
+    world.step();
+    expect(turnedSince(before, turns(parts))).toBeGreaterThan(8);
+  });
+
+  it("are free again after a reset, and the second run is identical", () => {
+    const { world } = carOn([road, pad], jump);
+    const first = record(world, seconds(3));
+    world.reset();
+    expect(firstDifference(first, record(world, seconds(3)))).toBe("none");
+  });
+
+  it("need an object that exists", () => {
+    expect(() => carOn([road, pad], { lockWheelsOnTouching: "pda" })).toThrow('"pda"');
+    expect(() => carOn([road, pad], { lockWheelsOnTouching: "car" })).toThrow('"car"');
+  });
+});
+
 describe("the motor", () => {
   /** Speeding up the car also means spinning up its wheels, which adds half their mass. */
   const inertia = 1000 + (4 * CAR.wheelMass) / 2;
@@ -221,19 +292,6 @@ describe("no wheel touches the body", () => {
     check();
   });
 });
-
-/** Flat ground, a smooth curve of radius 10 m, then straight up at 20 degrees to a height of 2 m. */
-function ramp(): Extract<MissionObject, { type: "track" }> {
-  const [radius, degrees, pieces] = [10, 20, 100];
-  const profile: [number, number][] = [[-60, 0]];
-  for (let i = 0; i <= pieces; i++) {
-    const angle = radians((degrees * i) / pieces);
-    profile.push([radius * Math.sin(angle), radius * (1 - Math.cos(angle))]);
-  }
-  const [x, y] = profile.at(-1)!;
-  profile.push([x + (2 - y) / Math.tan(radians(degrees)), 2]);
-  return { id: "ramp", type: "track", position: [0, 0, 0], profile, width: 6 };
-}
 
 describe("from flat ground onto a smooth 20 degree ramp, 2 m high", () => {
   it.each([
