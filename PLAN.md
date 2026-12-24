@@ -315,3 +315,29 @@ Find the cause and explain it to me before changing any code.
 | Beautiful but slow | Check frame rate in every Stage 5 session |
 | Too many sliders at once | One new slider at a time through mission 5 |
 | Never finished | Missions 1 to 6 with sharing is a complete launch if you run out of energy |
+
+---
+
+## 14. Known engine limits
+
+Found in Rapier 0.21.0 while building `world.ts`. Check them again before changing the Rapier version.
+
+**Limit 1: parked objects ignore new friction and bounciness.**
+A contact that is not moving keeps its old values, even after the object is woken ([Rapier issue 1091](https://github.com/dimforge/rapier/issues/1091)). `world.ts` gets around this by switching every collider off and on when a slider changes. Keep that step.
+
+**Limit 2: two fast objects can pass through each other.**
+Continuous collision detection between two moving objects only works when just one of them has it on. Mark only the quick object as `fast` in the mission file. Fixed objects always stop everything.
+
+**Limit 3: nothing can spin faster than about 94 rad/s. Not solved.**
+Rapier allows about 45° of turn per step, and no JavaScript setting changes that. A ball that rolls faster than its limit gets braked by friction: a bowling ball rolling at 14 m/s dropped to 9.9 m/s in 5 seconds. Keep speed divided by radius below 94:
+
+| Object | Radius | Fastest clean roll |
+|---|---|---|
+| Bowling ball | 0.108 m | about 10 m/s |
+| Beach ball, hollow steel ball | 0.25 m | about 23 m/s |
+| Car wheel | 0.32 m | about 30 m/s |
+
+If a rolling object is slower than the formula says, check this first. Use a bigger radius or a lower speed, and never loosen the test.
+
+**Direction rule: gravity angle is positive towards +x.**
+0° is straight down, 90° pulls along +x and -90° along -x.

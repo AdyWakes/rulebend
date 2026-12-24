@@ -1,15 +1,22 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-  PARAMS,
-  PARAM_NAMES,
-  defaultSettings,
-  toSteps,
-  toValue,
-  type ParamName,
-  type Settings,
-} from "../../src/sim/params.ts";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { PARAMS, PARAM_NAMES, defaultSettings, toValue } from "../../src/sim/params.ts";
 import { FIXED_STEP } from "../../src/sim/runner.ts";
-import { SimWorld, loadPhysics, type Mission, type MissionObject } from "../../src/sim/world.ts";
+import { SimWorld, loadPhysics, type MissionObject } from "../../src/sim/world.ts";
+import {
+  COS_20,
+  SIN_20,
+  SLOPE,
+  bodyOf,
+  busyYard,
+  create,
+  firstDifference,
+  floor,
+  movingBodies,
+  record,
+  run,
+  runUntilAsleep,
+  settingsOf,
+} from "./simHelpers.ts";
 
 /** All the memory Rapier has. It can grow but never shrinks. */
 let rapierMemory: WebAssembly.Memory;
@@ -22,43 +29,6 @@ beforeAll(async () => {
   instantiate.mockRestore();
 });
 
-const open: SimWorld[] = [];
-afterEach(() => {
-  for (const world of open.splice(0)) world.free();
-});
-
-/** Builds a world that is freed after the test. Settings are real values, not steps. */
-function create(objects: readonly MissionObject[], values: Partial<Settings> = {}): SimWorld {
-  const world = new SimWorld({ objects }, settingsOf(values));
-  open.push(world);
-  return world;
-}
-
-function settingsOf(values: Partial<Settings>): Settings {
-  const steps = Object.entries(values).map(([name, value]) => [name, toSteps(name as ParamName, value)]);
-  return { ...defaultSettings(), ...Object.fromEntries(steps) };
-}
-
-function bodyOf(world: SimWorld, id: string) {
-  const body = world.bodies.get(id);
-  if (!body) throw new Error(`no object "${id}"`);
-  return body;
-}
-
-function run(world: SimWorld, steps: number): void {
-  for (let i = 0; i < steps; i++) world.step();
-}
-
-const movingBodies = (world: SimWorld) => [...world.bodies.values()].filter((body) => body.isDynamic());
-
-function runUntilAsleep(world: SimWorld): void {
-  for (let i = 0; i < 1200; i++) {
-    world.step();
-    if (movingBodies(world).every((body) => body.isSleeping())) return;
-  }
-  throw new Error("still awake after 10 seconds");
-}
-
 /** The friction and bounciness Rapier uses in the contact between two objects. */
 function contactOf(world: SimWorld, a: string, b: string) {
   let contact: { friction: number; bounciness: number } | undefined;
@@ -70,46 +40,6 @@ function contactOf(world: SimWorld, a: string, b: string) {
   });
   if (!contact) throw new Error(`"${a}" and "${b}" are not touching`);
   return contact;
-}
-
-// A turn of 20 degrees about z, so the floor rises towards +x.
-const SLOPE = [0, 0, 0.17364817766693033, 0.984807753012208] as const;
-const SIN_20 = 0.3420201433256687;
-const COS_20 = 0.9396926207859084;
-
-const floor: MissionObject = { id: "floor", type: "box", position: [0, -0.5, 0], size: [200, 1, 200] };
-
-/** A bit of everything: a stack, a slope, fast objects, spinning, and hits between them. */
-const busyYard: Mission = {
-  objects: [
-    floor,
-    { id: "slope", type: "box", position: [6, 0.5, 0], rotation: SLOPE, size: [6, 0.4, 6] },
-    { id: "crate-1", type: "box", position: [0, 0.5, 0], size: [1, 1, 1], mass: 60 },
-    { id: "crate-2", type: "box", position: [0.1, 1.5, 0.1], size: [1, 1, 1], mass: 45 },
-    { id: "crate-3", type: "box", position: [0.2, 2.5, 0], size: [1, 1, 1], mass: 30 },
-    { id: "ball", type: "ball", position: [-8, 1, 0.2], radius: 0.25, mass: 7, velocity: [14, 2, 0], fast: true },
-    { id: "drum", type: "cylinder", position: [6, 4, 0.5], radius: 0.3, height: 0.9, mass: 20 },
-    { id: "slider", type: "box", position: [0, 0.2, 6], size: [1, 0.4, 1], mass: 10, velocity: [9, 0, -5] },
-  ],
-};
-
-/** Position and rotation of every object after every step. */
-function record(world: SimWorld, steps: number): number[][] {
-  return Array.from({ length: steps }, () => {
-    world.step();
-    return [...world.bodies.values()].flatMap((body) => {
-      const { x, y, z } = body.translation();
-      const turn = body.rotation();
-      return [x, y, z, turn.x, turn.y, turn.z, turn.w];
-    });
-  });
-}
-
-/** The first step where two recordings differ in any digit, or "none". */
-function firstDifference(a: number[][], b: number[][]): number | "none" {
-  expect(a.length).toBe(b.length);
-  const step = a.findIndex((row, i) => row.some((value, k) => !Object.is(value, b[i]?.[k])));
-  return step === -1 ? "none" : step;
 }
 
 describe("same settings, same result", () => {

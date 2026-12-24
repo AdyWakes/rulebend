@@ -1,0 +1,80 @@
+import { afterEach, expect } from "vitest";
+import { defaultSettings, toSteps, type ParamName, type Settings } from "../../src/sim/params.ts";
+import { SimWorld, type Mission, type MissionObject } from "../../src/sim/world.ts";
+
+const open: SimWorld[] = [];
+afterEach(() => {
+  for (const world of open.splice(0)) world.free();
+});
+
+/** Builds a world that is freed after the test. Settings are real values, not steps. */
+export function create(objects: readonly MissionObject[], values: Partial<Settings> = {}): SimWorld {
+  const world = new SimWorld({ objects }, settingsOf(values));
+  open.push(world);
+  return world;
+}
+
+export function settingsOf(values: Partial<Settings>): Settings {
+  const steps = Object.entries(values).map(([name, value]) => [name, toSteps(name as ParamName, value)]);
+  return { ...defaultSettings(), ...Object.fromEntries(steps) };
+}
+
+export function bodyOf(world: SimWorld, id: string) {
+  const body = world.bodies.get(id);
+  if (!body) throw new Error(`no object "${id}"`);
+  return body;
+}
+
+export function run(world: SimWorld, steps: number): void {
+  for (let i = 0; i < steps; i++) world.step();
+}
+
+export const movingBodies = (world: SimWorld) => [...world.bodies.values()].filter((body) => body.isDynamic());
+
+export function runUntilAsleep(world: SimWorld): void {
+  for (let i = 0; i < 1200; i++) {
+    world.step();
+    if (movingBodies(world).every((body) => body.isSleeping())) return;
+  }
+  throw new Error("still awake after 10 seconds");
+}
+
+// A turn of 20 degrees about z, so the floor rises towards +x.
+export const SLOPE = [0, 0, 0.17364817766693033, 0.984807753012208] as const;
+export const SIN_20 = 0.3420201433256687;
+export const COS_20 = 0.9396926207859084;
+
+export const floor: MissionObject = { id: "floor", type: "box", position: [0, -0.5, 0], size: [200, 1, 200] };
+
+/** A bit of everything: a stack, a slope, fast objects, spinning, and hits between them. */
+export const busyYard: Mission = {
+  objects: [
+    floor,
+    { id: "slope", type: "box", position: [6, 0.5, 0], rotation: SLOPE, size: [6, 0.4, 6] },
+    { id: "crate-1", type: "box", position: [0, 0.5, 0], size: [1, 1, 1], mass: 60 },
+    { id: "crate-2", type: "box", position: [0.1, 1.5, 0.1], size: [1, 1, 1], mass: 45 },
+    { id: "crate-3", type: "box", position: [0.2, 2.5, 0], size: [1, 1, 1], mass: 30 },
+    { id: "ball", type: "ball", position: [-8, 1, 0.2], radius: 0.25, mass: 7, velocity: [14, 2, 0], fast: true },
+    { id: "drum", type: "cylinder", position: [6, 4, 0.5], radius: 0.3, height: 0.9, mass: 20 },
+    { id: "slider", type: "box", position: [0, 0.2, 6], size: [1, 0.4, 1], mass: 10, velocity: [9, 0, -5] },
+  ],
+};
+
+/** Position and rotation of every object after every step. */
+export function record(world: SimWorld, steps: number): number[][] {
+  return Array.from({ length: steps }, () => {
+    world.step();
+    return [...world.bodies.values()].flatMap((body) => {
+      const { x, y, z } = body.translation();
+      const turn = body.rotation();
+      return [x, y, z, turn.x, turn.y, turn.z, turn.w];
+    });
+  });
+}
+
+/** The first step where two recordings differ in any digit, or "none". */
+export function firstDifference(a: number[][], b: number[][]): number | "none" {
+  expect(a.length).toBe(b.length);
+  const step = a.findIndex((row, i) => row.some((value, k) => !Object.is(value, b[i]?.[k])));
+  return step === -1 ? "none" : step;
+}

@@ -1,4 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-deterministic-compat";
+import { applyDrag, type Drag } from "./forces.ts";
 import { toValue, type Settings } from "./params.ts";
 import { FIXED_STEP } from "./runner.ts";
 
@@ -19,6 +20,8 @@ interface ObjectBase {
   readonly mass?: number;
   /** Speed at the start, in m/s. */
   readonly velocity?: Vec3;
+  /** An object without it ignores air and wind. */
+  readonly drag?: Drag;
   /**
    * Continuous collision detection against other moving objects, for anything quick or small
    * enough to skip through them between two steps. Fixed objects always stop everything.
@@ -51,14 +54,14 @@ export function loadPhysics(): Promise<void> {
  */
 export class SimWorld {
   readonly #mission: Mission;
-  #settings: Settings;
+  #values: PhysicalValues;
   #physics: RAPIER.World;
   #bodies: ReadonlyMap<string, RAPIER.RigidBody>;
 
   constructor(mission: Mission, settings: Settings) {
     this.#mission = mission;
-    this.#settings = settings;
-    [this.#physics, this.#bodies] = build(mission, settings);
+    this.#values = physicalValues(settings);
+    [this.#physics, this.#bodies] = build(mission, this.#values);
   }
 
   /** The Rapier world. `reset` replaces it, so do not hold on to it. */
@@ -73,13 +76,17 @@ export class SimWorld {
 
   /** Advances by exactly one fixed step. */
   step(): void {
+    for (const { id, mass, drag } of this.#mission.objects) {
+      const body = this.#bodies.get(id);
+      if (body && drag && mass !== undefined) applyDrag(body, drag, mass, this.#values.air);
+    }
     this.#physics.step();
   }
 
   /** Changes the sliders, also while objects are moving, touching or asleep. */
   setSettings(settings: Settings): void {
-    const { gravity, friction, bounciness } = physicalValues(settings);
-    this.#settings = settings;
+    this.#values = physicalValues(settings);
+    const { gravity, friction, bounciness } = this.#values;
     this.#physics.gravity = gravity;
     this.#physics.forEachCollider((collider) => {
       collider.setFriction(friction);
@@ -96,7 +103,7 @@ export class SimWorld {
   /** Puts every object back at its start. Keeps the slider values. */
   reset(): void {
     this.free();
-    [this.#physics, this.#bodies] = build(this.#mission, this.#settings);
+    [this.#physics, this.#bodies] = build(this.#mission, this.#values);
   }
 
   /** Releases Rapier's memory. The world cannot be used, or reset, after this. */
@@ -107,10 +114,9 @@ export class SimWorld {
 
 function build(
   { objects }: Mission,
-  settings: Settings,
+  { gravity, friction, bounciness }: PhysicalValues,
 ): [RAPIER.World, ReadonlyMap<string, RAPIER.RigidBody>] {
   // Everything that can throw comes before the world exists, so nothing is left unfreed.
-  const { gravity, friction, bounciness } = physicalValues(settings);
   const ids = new Set<string>();
   for (const { id } of objects) {
     if (ids.has(id)) throw new Error(`Two objects have the id "${id}"`);
@@ -165,6 +171,8 @@ function colliderDesc(object: MissionObject): RAPIER.ColliderDesc {
   }
 }
 
+type PhysicalValues = ReturnType<typeof physicalValues>;
+
 /** The slider values in real units. Throws on anything that is not an allowed step. */
 function physicalValues(settings: Settings) {
   const strength = toValue("gravity", settings.gravity);
@@ -178,6 +186,7 @@ function physicalValues(settings: Settings) {
     },
     friction: toValue("friction", settings.friction),
     bounciness: toValue("bounciness", settings.bounciness),
+    air: { density: toValue("airDensity", settings.airDensity), wind: toValue("wind", settings.wind) },
   };
 }
 
