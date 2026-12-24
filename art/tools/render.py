@@ -27,6 +27,7 @@ for device in prefs.devices:
     device.use = device.type == "CUDA"
 scene.cycles.device = "GPU" if any(device.use for device in prefs.devices) else "CPU"
 
+scene.render.use_persistent_data = True  # the second camera does not load the scene again
 for name in names or cameras:
     scene.camera = cameras[name]
     # The cameras of other window shapes know their shape.

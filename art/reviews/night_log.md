@@ -83,3 +83,26 @@ slowed down. No test was changed. Checks now wait until the card is below 66 °C
 - The upper wall is dark with a hard light edge at 7.5 m. That comes from the lamps, so it belongs to G5.
 
 **Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (24.1s); ALL GREEN
+
+## G5 Roof and lights: done
+
+**Facts about real hall roofs:** trusses are angle steel, two bars back to back with gusset plates between them;
+C purlins carry a deck of folded steel; strip lights hang on two thin wires with a loose power cable; spiral
+ducts come in 3 m lengths joined by bands and hang on rods; dust and heat darken the upper side of things.
+
+**Done:** 16 trusses (one mesh), deck with 300 ribs, 10 purlins, a 72 cm duct with bands, hangers and 15 grilles,
+sprinkler pipes with heads, 3 hanging cable reels, 116 light fittings (one mesh, 328 triangles) with metal body,
+frosted cover, end caps, wires and cable. The cover glows from a small map that fades at its ends and sides.
+The fitting at x = 15, y = 2.5 is warmer (4000 K). The view is balanced to the 5000 K lamps, like a camera.
+Whole scene 238,525 triangles, 39 materials. New maps: `lamp_cover` 512 x 64, `duct_normal` 512.
+
+**Review:** 1) pink cast, a red pipe drew a line over the whole picture, duct steel smeared. 2) slightly green,
+duct sooty. 3) none of these left. The hard light edge on the wall from G2 is gone.
+
+**Doubts**
+- Each fitting has two area lights of the same power (30 W each), turned 40 degrees to both sides. One flat
+  light gave the hard edge on the wall, because a real round cover also shines sideways.
+- The browser must draw trusses and fittings as instances. As single objects they would cost 130 draw calls.
+- Walls are about as bright as the floor. ART.md wants them a little darker. G16 sets that balance.
+
+**Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (40.5s); ALL GREEN
