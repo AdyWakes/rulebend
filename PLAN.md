@@ -85,6 +85,16 @@ Numbers are starting values from the formulas. The mission tester (section 6) mu
 | 11 | Jump and Stop | Clear the gap and then stop before the edge | Gravity, Friction | Two ideas together | combination |
 | 12 | Break Everything | Clear the yard into the skip | All, live | Final exam | open |
 
+**Built and measured**
+
+What `npm run solve` found, where the built mission differs from the numbers above. `tests/unit/missions.test.ts` holds every range in place.
+
+| # | Winning range | Bonus | Why it differs |
+|---|---|---|---|
+| 1 | gravity 5.6 to 7.4 | 6.7 to 7.4 | The front corner of the car touches first. It reaches about 65 cm further than the formula, which treats the car as a point. |
+
+- Mission 1: the glass stands 12.5 m past the zone, not 3 m. The car lands at about 14 m/s and needs 14 m or more to brake, so a closer pane would break on every win. The platform begins 12 m after the ramp, so the default run lands on it and is really about 6 m short. Its wheels lock on landing, and a buffer stops it at the end.
+
 **Mission rules**
 - The default settings must fail.
 - The winning range should cover roughly 4% to 25% of the slider. Smaller is annoying, larger is luck.
@@ -132,6 +142,7 @@ tools/
   solve.ts          mission tester: the command and its table
   missionTester.ts  which settings to try, and what the results mean
   missionWorker.ts  one thread that plays them
+  draw.ts           draws one run from the side
 tests/
   missions/    small missions that test the tester, not part of the game
 CREDITS.md     source and licence of every asset
@@ -169,7 +180,7 @@ export default {
   pass: { type: "restsInZone", object: "car", zone: "platform", seconds: 1 }, // or a list: all must pass
   timeLimit: 15,
   sliderTarget: 1,
-  bonus: { type: "notBroken", object: "glass" },
+  bonus: { type: "staysStill", object: "glass", within: 0.05, goal: "Stop before the glass" }, // any pass check
   why: "Half the gravity, about double the distance."
 }
 ```
@@ -188,6 +199,7 @@ export default {
 For missions with 3 or more sliders, sample a few thousand random settings instead of trying every combination. For live missions, store one known winning recording and replay it.
 
 **How it works**
+- `npm run draw -- src/missions/long-jump.ts gravity=6.8 pictures/win.png` draws one run from the side, with its path and goal zone.
 - `npm run solve` tests everything in `src/missions`. Name files or folders to test others: `npm run solve -- src/missions/long-jump.ts`. `npm run solve -- tests/missions` shows every kind of result.
 - One slider: every step, never a sample. A gap in the winning range gives two ranges. A car mission shaped like mission 11 won from 4.5 to 7.2 and from 7.4 to 7.5.
 - Two sliders: every pair, if no slider wins alone. The tester then also draws a chart of the pairs. If a slider does win alone, no pair can change the verdict, so 3000 random ones show how easily luck wins.
