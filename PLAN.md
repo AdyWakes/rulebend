@@ -32,7 +32,7 @@
 
 | Slider | Range | Default | What it does in code |
 |---|---|---|---|
-| Gravity | 0 to 25 m/s² | 9.81 | World gravity strength |
+| Gravity | 0 to 25 m/s² | 9.8 | World gravity strength |
 | Gravity angle | -90° to 90° | 0° (down) | Rotates the gravity vector |
 | Friction | 0 to 1.5 | 0.6 | Same value on every contact |
 | Bounciness | 0 to 0.95 | 0.2 | Restitution on every contact |

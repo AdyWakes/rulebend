@@ -11,8 +11,7 @@ import {
   toValue,
 } from "../../src/sim/params.ts";
 
-// Real values copied from PLAN.md section 2. The one difference is gravity's default:
-// the plan says 9.81, which is not a multiple of its 0.1 step.
+// Real values copied from PLAN.md section 2.
 const plan = [
   { name: "gravity", min: 0, max: 25, default: 9.8, step: 0.1 },
   { name: "gravityAngle", min: -90, max: 90, default: 0, step: 1 },
