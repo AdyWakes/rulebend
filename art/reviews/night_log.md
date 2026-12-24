@@ -55,3 +55,31 @@ marks too clean, cracks lost by JPEG, reflections still weak. 3) all checks of t
 - In the browser this floor needs its own shader (9 maps). That is work for G19 to G21.
 
 **Tests:** typecheck: ok;unit: Tests 414 passed (414);solve exit 0: long-jump ok on-the-line ok over-the-wall ok | 3 of 3 missions can be used.;mission tester: Tests 21 passed (21);build: ok;e2e: 14 passed (34.4s) ;
+
+## G4 Walls: done
+
+**Facts about real panel walls:** insulated panels are 1 m wide, steel on both sides of foam; rolled ribs keep
+the thin sheet stiff; visible screws with washers hold them to rails; the joint is a shadow gap; carts and
+forklifts hit the lowest metre, so that part gets a thick plate.
+
+**Done:** panels with real ribs (40 x 12 mm) to 5 m and a normal map above, 6 mm gaps, every panel tilted a
+little differently, screws, teal kick plates with scuffs at 20 to 40 cm, 5 dents and joint strips. Cable tray at
+5.5 m with 6 cables, 2 conduits with socket boxes, air line with valve, filter and gauge, fire extinguisher,
+clock, louvre vent, door with push bar and lamp. H-beams with base plates, 4 bolts, grout, edge guards to 1 m.
+Two signs: FIRE and TEST BAY 2 (55 cm letters). An opening is ready for the observation room (G13).
+Whole scene 163,677 triangles, 35 materials. New maps: coat, steel, rubber 1024 (2 m), kick plate 2048 x 512,
+upper ribs 1024 x 256. All self-made.
+
+**Review:** 1) paint looked like hammered leather, scuffs invisible, two sheets in the same place behind the
+panels. 2) wall paint still pebbled, one dent with a sharp highlight, small pads at the plate corners. 3) none
+of these left.
+
+**Problems:** 4 unit tests, then 1, went over their 5 s limit. The laptop was hot from the renders (76 °C) and
+slowed down. No test was changed. Checks now wait until the card is below 66 °C and run before renders.
+
+**Doubts**
+- Yellow guards on the columns are a second use of yellow, but the prompt asks for them. They are duller than
+  the goal yellow.
+- The upper wall is dark with a hard light edge at 7.5 m. That comes from the lamps, so it belongs to G5.
+
+**Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (24.1s); ALL GREEN

@@ -422,3 +422,73 @@ class Nodes:
         for key, value in inputs.items():
             self.put(self.bsdf.inputs[key.replace("_", " ")], value)
         return self.material
+
+
+def textured(name, colour, maps, scale=0.5, metal=None, rough=0.0, bump=0.07, normal=None, coat=0.0):
+    """colour x map x vertex colour, as glTF does it. rough is added to the map. scale: tiles per metre."""
+    n = Nodes(name)
+    base = n.tex(maps + "_color", (scale, scale), colour=True)
+    if colour is not None:
+        c = linear(colour) if isinstance(colour, str) else colour
+        base = n.mix(1, base, tuple(min(1, v / 0.85) for v in c), "MULTIPLY")
+    paint = n.new("ShaderNodeVertexColor", layer_name="Color")
+    base = n.mix(1, base, paint.outputs[0], "MULTIPLY")
+    _, r, m = n.split(n.tex(maps + "_orm", (scale, scale)))
+    if rough:
+        r = n.math("ADD", r, rough, clamp=True)
+    up = n.tex(normal, (1, 1)) if normal else n.tex(maps + "_normal", (scale, scale))
+    return n.set(Base_Color=base, Roughness=r, Metallic=m if metal is None else metal, Normal=n.normal(up, bump),
+                 Coat_Weight=coat, Coat_Roughness=0.06)
+
+
+# Colours of ART.md, for everything in the hall.
+def palette():
+    p = {
+        "teal": textured("paint_teal", "#1F4650", "coat"),
+        "grey": textured("paint_grey", "#8E9497", "coat"),
+        "pale": textured("paint_pale", "#B9BDBE", "coat"),
+        "dark": textured("paint_dark", "#2B2F32", "coat"),
+        "beam": textured("paint_steel", "#5B6166", "coat"),
+        "steel": textured("bare_steel", "#A9ABAB", "steel", metal=1.0),
+        "zinc": textured("zinc", "#8D9294", "steel", metal=1.0, rough=0.1),
+        "yellow": textured("paint_yellow", "#A98436", "coat", rough=0.1),
+        "red": textured("paint_red", "#9C2A20", "coat", rough=-0.1),
+        "blue": textured("paint_blue", "#4A6C86", "coat"),
+        "rubber": textured("rubber_black", "#232323", "rubber"),
+        "plastic": textured("plastic_black", "#1C1E1F", "coat", rough=0.08),
+        "concrete": flat("grout", "#8A8885", 0.85),
+        "white": flat("sign_white", "#DCDCD6", 0.45),
+        "ink": flat("sign_ink", "#1F4650", 0.5),
+        "hole": flat("shadow_gap", "#0D0E0F", 0.9),
+    }
+    return p
+
+
+_fonts = {}
+
+
+def text_mesh(words, height, extrude=0.0, resolution=3, bold=True):
+    """Flat letters as a bmesh, centred, in the xy plane. The font is Inter (OFL), which comes with Blender."""
+    if "inter" not in _fonts:
+        folder = os.path.join(bpy.utils.system_resource("DATAFILES"), "fonts")
+        found = [f for f in os.listdir(folder) if f.lower().startswith("inter")]
+        _fonts["inter"] = bpy.data.fonts.load(os.path.join(folder, found[0]), check_existing=True)
+    curve = bpy.data.curves.new("text", "FONT")
+    curve.font = _fonts["inter"]
+    curve.body, curve.size, curve.align_x, curve.align_y = words, height / 0.73, "CENTER", "CENTER"
+    curve.extrude, curve.resolution_u = extrude, resolution
+    curve.offset = height * 0.02 if bold else 0
+    obj = bpy.data.objects.new("text", curve)
+    bpy.context.scene.collection.objects.link(obj)
+    bpy.context.view_layer.update()
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bpy.data.objects.remove(obj)
+    bpy.data.curves.remove(curve)
+    bpy.data.meshes.remove(mesh)
+    if not extrude:  # all letters face +z
+        for f in bm.faces:
+            if f.normal.z < 0:
+                f.normal_flip()
+    return bm
