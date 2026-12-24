@@ -376,6 +376,8 @@ methods. Keep 60 fps with everything moving. Bonus: all 12.
 
 # Part 4: Modelling prompts, one object each
 
+> **Replaced by `GRAPHICS.md`.** Do not use the prompts in this part.
+
 Paste the wrapper from 1.7 first. Recommended effort: high.
 
 **A1. Yard blockout**
@@ -590,6 +592,8 @@ visible damage.
 ---
 
 # Part 5: Rendering prompts, one system each
+
+> **Replaced by `GRAPHICS.md`.** Do not use the prompts in this part.
 
 Start each with:
 ```

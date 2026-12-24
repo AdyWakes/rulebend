@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "solve": "node tools/solve.ts",
-    "draw": "node tools/draw.ts"
+    "draw": "node tools/draw.ts",
+    "render": "node art/tools/render.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-deterministic-compat": "0.21.0",

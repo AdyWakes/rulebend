@@ -1,41 +1,50 @@
-# Art rules
+# Art rules: the bright lab
 
-SCENE
-- One long walled workshop yard, 60 x 24 m, small Indian industrial town,
-  30 minutes before sunset, just after rain. Original place, no real brands.
-- Sun is low, warm, from the left (west), 8 degrees above the horizon.
-- Mood: quiet, used, believable. Not post-apocalyptic, not a showroom.
+PLACE
+- An original, unbranded vehicle test hall. Clean, busy, looked after for 15 years.
+- Hall: 90 m long (x from -30 to 60), 26 m wide (y from -14 to 12), 12 m high.
+- Test lane runs along +x. Mission zero is x = 0, lane centre is y = 0.
+- Daytime work lighting: cool white ceiling strips, one warm window.
+- Reference pictures: art/reference/game_view.jpg and close_up.jpg. Match their
+  mood and layout, but go far beyond their detail.
+
+COLOURS (sRGB)
+- Wall panels #B9BDBE. Lower wall band and cabinets #1F4650. Steel #5B6166.
+- Floor concrete #8B8D8D, varying from #6F7172 to #A5A7A6.
+- Car orange #D2491A. Zone yellow #E5A823. Lane white #E4E3DE.
+- Orange belongs to the car and yellow to goals. Nothing else uses them strongly.
 
 SCALE
-- 1 Blender unit = 1 metre. Apply scale and rotation before export.
-- Origin: at the floor for fixed objects, at the centre of mass for moving ones.
-- Forward for vehicles is -Y in Blender. Check it in the game after export.
+- 1 unit = 1 metre. Physics sizes in src/sim are the truth. Visible surfaces that
+  touch physics objects must match within 1 cm.
+- Blender is Z up. Three.js is Y up. Check direction once after the first export.
 
-GEOMETRY
-- No perfectly sharp edges. Bevel visible edges 2 to 10 mm, then use
-  weighted normals.
-- Spend triangles on the silhouette. Put small details in the normal map.
-- No overlapping faces, loose vertices, flipped normals or n-gons on curves.
+SHAPE
+- No perfectly sharp edges. Sheet metal 1 to 3 mm bevel, concrete 8 to 15 mm,
+  cast parts 4 to 8 mm. Weighted normals on hard-surface parts.
+- Things are held up by something: bolts, brackets, feet, clips, cables.
 
 MATERIALS
-- Metal/roughness workflow only. Metallic is 0 or 1, never in between,
-  except where dirt covers metal.
-- Base colour stays between sRGB 40 and 240. No pure black or white.
-- Roughness must vary across every surface. This matters more than colour.
-- Texture density: 512 px per metre, 1024 for the car and hero objects.
-- Wear follows a cause: edges get knocked, hands polish handles, rain runs
-  down from bolts, dust collects in corners and on top faces.
-- No two copies may look identical. Vary rotation, tint and dirt.
+- Metal/roughness workflow. Metallic is 0 or 1.
+- Roughness always varies. Typical ranges: polished concrete 0.18 to 0.45, powder
+  coat 0.35 to 0.55, bare steel 0.25 to 0.5, rubber 0.7 to 0.9, car paint base 0.35
+  with clearcoat 1.0 and clearcoat roughness 0.03 to 0.10.
+- Three layers on every surface: base, large slow variation, small wear.
+- Wear needs a cause: feet, tyres, forklifts, hands, cleaning machines, leaks.
+- This is a used lab, not a ruin. Wear covers about 5 to 15% of a surface.
 
 TEXTURES
-- Max 2048 px for hero objects, 1024 for others, 512 for small props.
-- Pack occlusion, roughness and metallic into one image.
-- Only CC0 or clearly licensed sources. Record each in CREDITS.md with its URL.
+- 512 px per metre in the lane and car, 256 on walls, 128 above 6 m.
+- Hero car 2048. Large tiling sets 1024 or 2048. Props share one 2048 atlas.
+- Occlusion, roughness, metallic packed in one image.
+- Only CC0 or clearly licensed. Record name, URL and licence in CREDITS.md.
 
-COLLIDERS
-- Every moving object gets a separate simple collider named COL_<name>.
-  Use boxes, spheres, cylinders or convex shapes. Never the visible mesh.
-- Physics sizes in sim/ are the truth. The model must match them within 1 cm.
+BUDGET FOR MISSION 2
+- On screen: under 450k triangles, under 180 draw calls.
+- First load under 25 MB. Texture memory under 500 MB on a laptop.
+- 60 fps at 1080p on a GTX 1650, 30 fps on a mid-range phone.
 
 FILES
-- art/source/<name>.blend, exported to public/models/<name>.glb
+- art/source/lab.blend and car.blend. Collections: ROOM_STATIC, PROPS_STATIC,
+  LANE, CAR, LIGHTS, CAMERAS, REF. Object names: lowercase_with_underscores.
+- Exports go to public/models. Large .blend files use Git LFS or stay out of Git.
