@@ -16,4 +16,15 @@ export default {
   sliderTarget: 1,
   bonus: { type: "restsInZone", object: "car", zone: "centre", at: [2, 0, 0], seconds: 0.5, goal: "Stop within 25 cm of the centre mark" },
   why: "More grip, shorter stop. Double the friction halves the distance.",
+  look: {
+    view: { x: [-4.5, 14.5], y: [0, 2.5] },
+    marks: "stop",
+    // The lines lie just outside, so their inner edges are the limits.
+    paint: [
+      { as: "goal", x: [10, 12], y: 0, z: [-2.5, 2.5] },
+      { as: "line", x: [9.85, 10], y: 0, z: [-2.5, 2.5] },
+      { as: "line", x: [12, 12.15], y: 0, z: [-2.5, 2.5] },
+      { as: "mark", x: [10.97, 11.03], y: 0, z: [-2.5, 2.5] },
+    ],
+  },
 } satisfies GameMission;

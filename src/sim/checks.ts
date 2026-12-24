@@ -103,6 +103,8 @@ export interface Watcher {
   look(): Verdict | undefined;
   /** Decides now, because the run is over. The reason goes in front of the sentence. */
   finish(reason?: string): Verdict;
+  /** For `firstTouchInZone`: the touch that decided it, so that the picture can mark the place. */
+  readonly touchedAt?: Vec3 | undefined;
 }
 
 /** Every check of a goal. Throws on a mission that can only be a mistake. */
@@ -152,16 +154,22 @@ export function watch(check: PassCheck, zones: Goal["zones"] = {}, world: SimWor
   switch (check.type) {
     case "firstTouchInZone": {
       const zone = zones[check.zone]!;
+      let touchedAt: Vec3 | undefined;
       return {
         ...common,
+        get touchedAt() {
+          return touchedAt;
+        },
         look() {
           const points = world
             .touches(check.object)
             .filter(({ object }) => !check.ignore?.includes(object))
             .map(({ point: [x, y, z] }) => ({ x, y, z }));
           if (points.length === 0) return undefined;
-          const misses = points.flatMap((point) => missOf(zone, point, start) ?? []);
-          return misses.length === 0 ? "passed" : misses.reduce((a, b) => (b.by > a.by ? b : a));
+          const misses = points.map((point) => ({ point, miss: missOf(zone, point, start) }));
+          const { point, miss } = misses.reduce((a, b) => ((b.miss?.by ?? 0) > (a.miss?.by ?? 0) ? b : a));
+          touchedAt = [point.x, point.y, point.z];
+          return miss ?? "passed";
         },
         finish: (reason) =>
           because(reason, missOf(zone, body.translation(), start) ?? { by: 0, sentence: "it never touched down" }),

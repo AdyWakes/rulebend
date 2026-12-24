@@ -20,4 +20,33 @@ export interface GameMission extends MissionFile {
   readonly bonus: PassCheck & { readonly goal: string };
   /** Why the right answer works, for after a win. */
   readonly why: string;
+  /** What the picture shows on top of the objects. None of it changes the physics. */
+  readonly look: Look;
+}
+
+type Range = readonly [from: number, to: number];
+
+export interface Look {
+  /** The part of the yard, seen from the side, that has to fit on every screen: start and goal. */
+  readonly view: { readonly x: Range; readonly y: Range };
+  /** Where the goal is. It has to agree with the zones that the pass checks use. */
+  readonly paint: readonly Paint[];
+  /**
+   * Marks the place that was judged, for the case that the object itself hides it: a cross where it
+   * first touched down, or a line across the ground where it stopped.
+   */
+  readonly marks?: "landing" | "stop";
+  /** A red stripe along the top or the bottom edge of a box that must not be touched, by id. */
+  readonly stripes?: Readonly<Record<string, "top" | "bottom">>;
+  /** The ids of glass, and of anything that would hide what happens behind it. */
+  readonly seeThrough?: readonly string[];
+}
+
+export interface Paint {
+  /** The goal itself, a line at the edge of it, or a thinner mark for the bonus. */
+  readonly as: "goal" | "line" | "mark";
+  readonly x: Range;
+  /** One height for paint on a surface, or two for a gap in the air. */
+  readonly y: number | Range;
+  readonly z: Range;
 }

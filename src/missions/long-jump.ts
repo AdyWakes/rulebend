@@ -42,4 +42,11 @@ export default {
   sliderTarget: 1,
   bonus: { type: "staysStill", object: "glass", within: 0.05, goal: "Stop before the glass" },
   why: "Half the gravity, about double the distance.",
+  look: {
+    view: { x: [-13, 44], y: [0, 7] },
+    paint: [{ as: "goal", x: [20, 28], y: 2, z: [-2, 2] }],
+    // After a short jump the car skids on into the zone, which would look like a win.
+    marks: "landing",
+    seeThrough: ["glass"],
+  },
 } satisfies GameMission;

@@ -283,6 +283,57 @@ describe("ready, running, passed, failed", () => {
   });
 });
 
+describe("hazards", () => {
+  const post: MissionObject = { id: "post", type: "box", position: [3, 0.5, 0], size: [0.2, 1, 1] };
+  const hazards = [{ object: "crate", touching: "post", sentence: "Touched the post" }];
+  /** The crate passes after 1 m, and hits the post after 2.4 m. */
+  const pushed = (distance: number): PlayableMission => ({
+    ...slide,
+    objects: [...slide.objects, post],
+    pass: { type: "movesAway", object: "crate", distance },
+    hazards,
+  });
+
+  it("a touch fails the run at once and says how close it was", () => {
+    const runner = started(pushed(4));
+    finish(runner);
+    expect(runner.state).toBe("failed");
+    expect(runner.hit).toEqual(hazards[0]);
+    expect(runner.miss!.sentence).toBe("Moved 1.6 m too little");
+    expect(runner.world.touches("crate").some(({ object }) => object === "post")).toBe(true);
+  });
+
+  it("a touch fails the run even if the checks have nothing to complain about", () => {
+    const runner = started({ ...pushed(4), pass: { type: "staysStill", object: "crate", within: 20 } });
+    finish(runner);
+    expect([runner.state, runner.miss]).toEqual(["failed", { by: 0, sentence: "Touched the post" }]);
+  });
+
+  it("a touch after the mission has passed changes nothing", () => {
+    const runner = started(pushed(1));
+    while (runner.world.steps < seconds(slide.timeLimit)) runner.step();
+    expect([runner.state, runner.hit, runner.miss]).toEqual(["passed", undefined, undefined]);
+  });
+
+  it("a touch after the run has failed is still noted, and a reset forgets it", () => {
+    // Too far to the side from the first bounce on: failed in the air, long before the post.
+    const runner = started({ ...pushed(4), pass: { type: "heightBetween", object: "crate", above: -2, below: -1 } });
+    const stateBefore: string[] = [];
+    while (!runner.hit && runner.world.steps < seconds(slide.timeLimit)) {
+      stateBefore.push(runner.state);
+      runner.step();
+    }
+    expect(runner.hit).toEqual(hazards[0]);
+    expect(runner.state).toBe("failed");
+    runner.reset();
+    expect([runner.state, runner.hit, runner.miss]).toEqual(["ready", undefined, undefined]);
+  });
+
+  it("rejects a hazard that does not exist", () => {
+    expect(() => new Runner({ ...pushed(4), hazards: [{ ...hazards[0]!, touching: "pots" }] }, settingsOf({}))).toThrow('there is no object "pots"');
+  });
+});
+
 describe("the end of a run", () => {
   const thrown = (id: string, z: number, speed: number): MissionObject => ({ ...crate, id, position: [0, 0.5, z], velocity: [speed, 0, 0] });
 

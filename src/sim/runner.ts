@@ -14,7 +14,7 @@ import {
 } from "./checks.ts";
 import type { Settings } from "./params.ts";
 import { FIXED_STEP, stepsIn } from "./step.ts";
-import { SimWorld, type Mission } from "./world.ts";
+import { SimWorld, type Mission, type Vec3 } from "./world.ts";
 
 /** Everything needed to play a mission and to judge it. */
 export interface PlayableMission extends Mission, Goal {
@@ -22,6 +22,18 @@ export interface PlayableMission extends Mission, Goal {
   readonly timeLimit: number;
   /** An object outside it is lost. Left out, it is `YARD`. */
   readonly yard?: Zone;
+  /** Touching one of these before the mission has passed fails the run, whatever the checks say. */
+  readonly hazards?: readonly Hazard[];
+}
+
+/** Something that an object must not touch, such as the wall that it has to jump over. */
+export interface Hazard {
+  /** The id of the moving object. */
+  readonly object: string;
+  /** The id of what it must not touch. */
+  readonly touching: string;
+  /** For the player, such as "Touched the wall". */
+  readonly sentence: string;
 }
 
 /** 60 x 24 m with the ground at height 0 and open to the sky. */
@@ -62,6 +74,8 @@ export class Runner {
 
   #state: RunState = "ready";
   #miss: Miss | undefined;
+  #hit: Hazard | undefined;
+  #watching: readonly Watcher[] = [];
   #undecided: readonly Watcher[] = [];
   #recording: Tape;
   /** Seconds that were shown but not played yet. */
@@ -76,10 +90,14 @@ export class Runner {
     this.#lastEvent = stepsIn(Math.max(mission.windChanges?.at(-1)?.at ?? 0, ...gatesClose));
     // At least as long as an object has to rest in a zone, or the run would end just before it passes.
     this.#patience = stepsIn(Math.max(1, ...this.#checks.map((check) => (check.type === "restsInZone" ? check.seconds : 0))));
+    for (const { object, touching } of mission.hazards ?? []) {
+      const missing = [object, touching].find((id) => !mission.objects.some((one) => one.id === id));
+      if (missing !== undefined) throw new Error(`Hazard: there is no object "${missing}"`);
+    }
     this.#mission = mission;
     this.#world = new SimWorld(mission, settings);
     this.#recording = new Tape(this.#world, this.#lastStep);
-    this.#undecided = this.#watchers();
+    this.#undecided = this.#watching = this.#watchers();
   }
 
   get state(): RunState {
@@ -89,6 +107,24 @@ export class Runner {
   /** How close it was. Only there once the run has failed. */
   get miss(): Miss | undefined {
     return this.#miss;
+  }
+
+  /**
+   * The first hazard that was touched. It can come after the run has failed: a ball that bounces too
+   * low has failed at the top of its flight, and touches the wall a moment later.
+   */
+  get hit(): Hazard | undefined {
+    return this.#hit;
+  }
+
+  /** Where the object first touched down, in a mission that is about that. */
+  get touchedAt(): Vec3 | undefined {
+    return this.#watching.find((watcher) => watcher.touchedAt)?.touchedAt;
+  }
+
+  /** How far the screen is between the last two steps, from 0 to 1, so that it can move smoothly. */
+  get fraction(): number {
+    return Math.min(1, this.#owed / FIXED_STEP);
   }
 
   /** The world as it is after the last step. Look, but do not touch. */
@@ -139,6 +175,7 @@ export class Runner {
     if (this.#world.steps >= this.#lastStep) return;
     this.#world.step();
     this.#recording.record();
+    if (this.#state !== "passed") this.#hit ??= this.#findHit();
     if (this.#state === "running") this.#judge();
   }
 
@@ -147,10 +184,11 @@ export class Runner {
     this.#world.reset();
     this.#state = "ready";
     this.#miss = undefined;
+    this.#hit = undefined;
     this.#owed = 0;
     this.#stillSteps = 0;
     this.#recording = new Tape(this.#world, this.#lastStep);
-    this.#undecided = this.#watchers();
+    this.#undecided = this.#watching = this.#watchers();
   }
 
   /** Releases the memory of the physics. Nothing works after this, except the recording. */
@@ -166,9 +204,15 @@ export class Runner {
     return this.#checks.map((check) => watch(check, this.#mission.zones, this.#world));
   }
 
+  #findHit(): Hazard | undefined {
+    return this.#mission.hazards?.find(({ object, touching }) =>
+      this.#world.touches(object).some((touch) => touch.object === touching),
+    );
+  }
+
   #judge(): void {
     const outOfTime = this.#world.steps >= this.#lastStep;
-    const isOver = outOfTime || this.#hasStopped();
+    const isOver = this.#hit !== undefined || outOfTime || this.#hasStopped();
     this.#undecided = this.#undecided.filter((watcher) => {
       let verdict = watcher.look();
       if (!verdict && this.#hasLeft(watcher)) verdict = watcher.finish("Left the yard");
@@ -176,6 +220,8 @@ export class Runner {
       if (verdict && verdict !== "passed") this.#miss ??= { ...verdict, sentence: capitalised(verdict.sentence) };
       return !verdict;
     });
+    // The checks say how close it was. If they have nothing to complain about, the touch alone counts.
+    if (this.#hit) this.#miss ??= { by: 0, sentence: this.#hit.sentence };
     if (this.#miss) this.#state = "failed";
     else if (this.#undecided.length === 0) this.#state = "passed";
   }

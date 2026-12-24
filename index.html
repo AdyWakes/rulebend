@@ -7,7 +7,22 @@
     <title>Rulebend</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <canvas id="scene"></canvas>
+      <header>
+        <p id="number"></p>
+        <h1 id="goal">Loading …</h1>
+      </header>
+      <div id="result" role="status"></div>
+      <div id="stage"></div>
+      <section id="panel" aria-label="Controls">
+        <div id="sliders"></div>
+        <div id="buttons">
+          <button id="go" type="button" disabled>Go</button>
+          <button id="next" type="button" hidden>Next mission</button>
+        </div>
+      </section>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

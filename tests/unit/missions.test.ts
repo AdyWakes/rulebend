@@ -1,4 +1,6 @@
+import { readdirSync } from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { MISSIONS } from "../../src/missionOrder.ts";
 import longJump from "../../src/missions/long-jump.ts";
 import onTheLine from "../../src/missions/on-the-line.ts";
 import overTheWall from "../../src/missions/over-the-wall.ts";
@@ -96,6 +98,65 @@ describe.each(missions)("$mission.id", ({ mission, slider, step, atDefault, wins
     expect(earned.length).toBeLessThan(values.length);
     expect(() => checksOf({ ...mission, pass: mission.bonus })).not.toThrow();
   });
+});
+
+describe("over-the-wall: a miss never looks like a win", () => {
+  /** Plays until the time limit and notes everything the ball touches, in order. */
+  const follow = (bounciness: number) => {
+    const runner = track(new Runner(overTheWall, settingsOf({ bounciness })));
+    const touched: string[] = [];
+    const path: { x: number; y: number }[] = [];
+    runner.start();
+    for (let last = -1; runner.world.steps > last; ) {
+      last = runner.world.steps;
+      runner.step();
+      touched.push(...runner.world.touches("ball").map(({ object }) => object).filter((id) => !touched.includes(id)));
+      const { x, y } = runner.world.bodies.get("ball")!.translation();
+      path.push({ x, y });
+    }
+    return { runner, touched, path };
+  };
+  const all = Array.from({ length: 96 }, (_, i) => i / 100);
+
+  it("every losing setting touches the wall or the lamp, and says which", () => {
+    for (const bounciness of all.filter((value) => value < 0.81 || value > 0.89)) {
+      const { runner } = follow(bounciness);
+      expect([bounciness, runner.state, runner.hit?.sentence]).toEqual([bounciness, "failed", bounciness < 0.81 ? "Touched the wall" : "Touched the lamp"]);
+    }
+  });
+
+  it("no winning setting is reported as a touch", () => {
+    for (const bounciness of all.filter((value) => value >= 0.81 && value <= 0.89)) {
+      const { runner } = follow(bounciness);
+      expect([bounciness, runner.state, runner.hit]).toEqual([bounciness, "passed", undefined]);
+    }
+  });
+
+  it.each([0.83, 0.84, 0.85])("a ball that lands in the bucket stays in it, bounciness %d", (bounciness) => {
+    const { path } = follow(bounciness);
+    const [left, right, rim] = [3.36, 3.96, 1.8];
+    const entered = path.findIndex(({ x, y }) => x > left && x < right && y < rim);
+    expect(entered).toBeGreaterThan(0);
+    for (const { x, y } of path.slice(entered)) {
+      expect(x > left && x < right && y < rim).toBe(true);
+    }
+  });
+});
+
+it("the painted goal is exactly where the checks look for it", () => {
+  const goalOf = ({ look }: GameMission) => look.paint.find(({ as }) => as === "goal")!;
+  expect(goalOf(longJump).x).toEqual(longJump.zones.painted.x);
+  expect(goalOf(onTheLine).x).toEqual(onTheLine.zones.lines.x);
+  const gap = overTheWall.pass.find((check) => check.type === "heightBetween")!;
+  const radius = 0.15;
+  const [bottom, top] = goalOf(overTheWall).y as readonly [number, number];
+  expect(bottom).toBeCloseTo(gap.above! - radius, 10);
+  expect(top).toBeCloseTo(gap.below! + radius, 10);
+});
+
+it("the game plays every mission there is", () => {
+  const files = readdirSync("src/missions").filter((name) => name.endsWith(".ts"));
+  expect(MISSIONS.map(({ id }) => `${id}.ts`).sort()).toEqual(files.sort());
 });
 
 it("every curve in a mission is smooth and wide enough for the car, see limit 6 in PLAN.md section 14", () => {

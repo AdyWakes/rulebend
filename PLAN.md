@@ -96,13 +96,16 @@ What `npm run solve` found, where the built mission differs from the numbers abo
 | 3 | bounciness 0.81 to 0.89 | 0.83 to 0.85 | The centre of the ball has to peak between 3.15 and 3.85 m, because its radius is 15 cm. The plate leans by 10°, which turns part of the speed sideways, so the bounce has to be a little stronger. |
 
 - Mission 1: the glass stands 12.5 m past the zone, not 3 m. The car lands at about 14 m/s and needs 14 m or more to brake, so a closer pane would break on every win. The platform begins 12 m after the ramp, so the default run lands on it and is really about 6 m short. Its wheels lock on landing, and a buffer stops it at the end.
-- Mission 3: the bonus is for landing in the bucket. At such a high bounciness the ball jumps out of it again.
+- Mission 1: after a short jump the car skids on into the painted zone, which looks like a win. So a cross marks where it touched down.
+- Mission 3: the bonus is for landing in the bucket. At such a high bounciness a ball bounces back to half its height, so the bucket is 1.8 m deep. A shallower one lets it out again.
+- Mission 3: the wall and the lamp are `hazards`: touching one fails the run and turns it red. Every losing setting touches one of them. That matters, because after a touch the ball can still fall into the bucket, as it does at 0.90. It did not change the winning range.
 
 **Mission rules**
 - The default settings must fail.
 - The winning range should cover roughly 4% to 25% of the slider. Smaller is annoying, larger is luck.
 - The goal must be readable from the scene in 3 seconds: a painted line, a flag, a glowing zone.
 - A failed run must show *how close* you were ("4.2 m short").
+- A miss must never look like a win. If the object can end up in the goal after it has failed, mark the place that was judged (`look.marks`), or make what it touched a hazard.
 - Ramps and platforms for the car are at least 3 m wide. All other objects stay at least 25 cm from the sides of its path, because its wheels reach further out than the picture shows.
 - No loose cylinders, such as drums. They roll away by themselves, see limit 5 in section 14.
 - Curved ramps and hills are one smooth collider (object type `track`), never boxes joined together. See limit 6.
@@ -138,7 +141,13 @@ src/
     runner.ts      fixed-step loop, pass or fail, recording
     mission.ts     what a mission file has to export
   missions/    one data file per mission
+  missionOrder.ts   in which order they are played
+  game.ts      connects the page, the runner and the picture
   render/      scene, lighting, materials, effects, camera
+    scene.ts       the picture of a mission: objects, paint, marks, flashes
+    car.ts         the car as the player sees it, with round wheels
+    path.ts        the line that shows the way of this run and the last one
+    framing.ts     fits start and goal into the free part of the screen
   ui/          sliders, goal text, results, mission select
   share/       turns settings into a link and back
 tools/
@@ -181,13 +190,19 @@ export default {
   sliders: { gravity: { unlocked: true } },
   zones: { platform: { x: [20, 28] } },
   pass: { type: "restsInZone", object: "car", zone: "platform", seconds: 1 }, // or a list: all must pass
+  hazards: [{ object: "car", touching: "wall", sentence: "Touched the wall" }], // optional: a touch fails the run
   timeLimit: 15,
   sliderTarget: 1,
   bonus: { type: "staysStill", object: "glass", within: 0.05, goal: "Stop before the glass" }, // any pass check
-  why: "Half the gravity, about double the distance."
+  why: "Half the gravity, about double the distance.",
+  look: { // only the picture, never the physics
+    view: { x: [-13, 44], y: [0, 7] }, // what has to fit on every screen
+    paint: [{ as: "goal", x: [20, 28], y: 2, z: [-2, 2] }],
+    marks: "landing"
+  }
 }
 ```
-`src/sim/checks.ts` describes every pass check. `src/sim/runner.ts` ends a run early when everything lies still, no wind change is still to come and every timed gate has closed. A pendulum at the top of its swing or a ball at the top of its flight does not count as lying still, however slow it is. It fails when an object that the goal needs leaves the yard. Other objects may leave.
+`src/sim/mission.ts` describes everything in `look`. `src/sim/checks.ts` describes every pass check. `src/sim/runner.ts` ends a run early when everything lies still, no wind change is still to come and every timed gate has closed. A pendulum at the top of its swing or a ball at the top of its flight does not count as lying still, however slow it is. It fails when an object that the goal needs leaves the yard. Other objects may leave.
 
 ---
 
