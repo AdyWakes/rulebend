@@ -10,3 +10,6 @@ pictures/
 .claude/settings.local.json
 # Blender backup files
 *.blend[0-9]*
+
+# Python leaves these beside the Blender scripts
+__pycache__/

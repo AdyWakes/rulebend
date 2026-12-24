@@ -154,3 +154,25 @@ hammered paint. 3) a quarter of the relief, half of the chips: used, but looked 
 - Python cache files were in the commits of G3 to G9. They are out now and ignored.
 
 **Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (21.4s); ALL GREEN
+
+## G11 Data screen: done
+
+**Facts about real LED walls:** they are built from cabinets of about 1.7 x 1.7 m that click together; the seam is about
+1 mm; the face is matt so that lamps do not show; the cabinets hang on vertical rails, and arms carry those to the wall;
+warm air leaves at the back and sides, and panels age to slightly different brightness.
+
+**Done:** 5 x 2 panels, 8.4 x 3.4 m, 1 mm seams, dark frame, side vents, four rails with eight wall arms, power and data
+cable to the tray. `screen_face` is its own object, its UVs run from 0.000 to 1.000 over all ten panels (measured), and its
+roughness is 0.25. `status_bar` is its own object with its own material. Picture 2048 x 820: name, speed, gravity and the
+target from the mission file. It does not show the friction. About 9,660 triangles, 3 new materials. Scene 331,911
+triangles, 54 materials.
+
+**Review:** 1) reflections too strong and all in one line, light bar glowed like a lamp. 2) one panel leaned so far that
+the cabinet behind it cut the "²" off. That was a real error. 3) lean limited, cabinet 12 mm back, depth measured.
+
+**Doubts**
+- The seams are 1 mm, so the GAME camera cannot see them.
+- In the close view the ceiling lights still show as soft spots. That is right for roughness 0.25.
+- The cool light on the floor is so faint that it cannot be told apart until some strips are switched off (G16).
+
+**Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (23.9s); ALL GREEN
