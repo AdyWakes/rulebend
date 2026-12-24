@@ -1,5 +1,6 @@
+import type RAPIER from "@dimforge/rapier3d-deterministic-compat";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { PARAMS, PARAM_NAMES, defaultSettings, toValue } from "../../src/sim/params.ts";
+import { PARAMS, defaultSettings, toValue, type ParamName, type Settings } from "../../src/sim/params.ts";
 import { FIXED_STEP } from "../../src/sim/runner.ts";
 import { SimWorld, loadPhysics, type MissionObject } from "../../src/sim/world.ts";
 import {
@@ -14,7 +15,6 @@ import {
   movingBodies,
   record,
   run,
-  runUntilAsleep,
   settingsOf,
 } from "./simHelpers.ts";
 
@@ -104,7 +104,8 @@ describe("memory", () => {
   });
 });
 
-describe("changing a slider wakes sleeping objects", () => {
+describe("objects at rest", () => {
+  const TEN_SECONDS = 1200;
   const parked: MissionObject[] = [
     floor,
     { id: "crate", type: "box", position: [0, 0.5, 0], size: [1, 1, 1], mass: 60 },
@@ -112,22 +113,83 @@ describe("changing a slider wakes sleeping objects", () => {
     { id: "drum", type: "cylinder", position: [4, 0.45, 0], radius: 0.3, height: 0.9, mass: 20 },
     { id: "ball", type: "ball", position: [-4, 0.25, 0], radius: 0.25, mass: 7 },
   ];
+  const onSlope: MissionObject[] = [
+    { id: "slope", type: "box", position: [0, 0, 0], rotation: SLOPE, size: [40, 1, 10] },
+    { id: "crate", type: "box", position: [-SIN_20, COS_20, 0], rotation: SLOPE, size: [1, 1, 1], mass: 60 },
+  ];
+  const distance = (a: RAPIER.Vector, b: RAPIER.Vector) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-  it.each(PARAM_NAMES)("%s, by a single step", (name) => {
-    const world = create(parked);
-    runUntilAsleep(world);
-
-    world.setSettings({ ...defaultSettings(), [name]: PARAMS[name].default + 1 });
-    expect(movingBodies(world).map((body) => body.isSleeping())).toEqual([false, false, false, false]);
-    world.step();
-    expect(movingBodies(world).map((body) => body.isSleeping())).toEqual([false, false, false, false]);
+  // Without a drum on its side: it rolls away by itself. See limit 5 in PLAN.md section 14.
+  it.each([
+    { name: "on flat ground", objects: parked, friction: 0.6 },
+    { name: "on a 20 degree slope that slips below friction 0.364", objects: onSlope, friction: 0.37 },
+  ])("never sleep, jitter or creep in a minute $name", ({ objects, friction }) => {
+    const world = create(objects, { friction });
+    run(world, 120); // settle
+    const start = movingBodies(world).map((body) => body.translation());
+    for (let i = 0; i < 7200; i++) {
+      world.step();
+      movingBodies(world).forEach((body, k) => {
+        if (body.isSleeping()) throw new Error("asleep");
+        expect(distance(body.linvel(), { x: 0, y: 0, z: 0 })).toBeLessThan(0.001); // 1 mm/s
+        expect(distance(body.translation(), start[k]!)).toBeLessThan(0.001); // 1 mm
+      });
+    }
   });
 
-  it("a ball asleep in zero gravity falls when gravity comes back", () => {
+  describe("react to one step of a slider after 10 seconds", () => {
+    const ball: MissionObject = {
+      id: "ball", type: "ball", position: [0, 0.25, 0], radius: 0.25, mass: 0.15,
+      drag: { coefficient: 0.47, area: 0.196 },
+    };
+    /** Rests with `before`, then moves one slider by one step. Returns the move along x and y. */
+    const nudge = (objects: MissionObject[], id: string, before: Partial<Settings>, name: ParamName, by = 1) => {
+      const world = create(objects, before);
+      const body = bodyOf(world, id);
+      run(world, TEN_SECONDS);
+      const start = body.translation();
+      const settings = settingsOf(before);
+      world.setSettings({ ...settings, [name]: settings[name] + by });
+      run(world, 480);
+      const end = body.translation();
+      return { world, x: end.x - start.x, y: end.y - start.y };
+    };
+
+    it("gravity: a floating ball begins to fall", () => {
+      const { y } = nudge([ball], "ball", { gravity: 0, airDensity: 0 }, "gravity");
+      expect(Math.abs(-y / (0.5 * 0.1 * 16) - 1)).toBeLessThan(0.02); // half g t², after 4 seconds
+    });
+
+    it("gravity angle: a ball begins to roll", () => {
+      const { x } = nudge([floor, ball], "ball", { airDensity: 0 }, "gravityAngle");
+      const expected = (0.5 * 9.8 * Math.sin(Math.PI / 180) * 16) / 1.4; // a rolling solid ball
+      expect(Math.abs(x / expected - 1)).toBeLessThan(0.02);
+    });
+
+    it("friction: a crate that only just held begins to slide", () => {
+      const { x } = nudge(onSlope, "crate", { friction: 0.37 }, "friction", -1);
+      expect(x).toBeLessThan(-0.1); // downhill
+    });
+
+    it("bounciness: the contact takes the new value", () => {
+      const { world } = nudge(parked, "crate", {}, "bounciness");
+      expect(contactOf(world, "crate", "floor").bounciness).toBe(Math.fround(0.21));
+    });
+
+    it("air density: a ball in wind begins to roll", () => {
+      expect(nudge([floor, ball], "ball", { airDensity: 0, wind: 10 }, "airDensity").x).toBeGreaterThan(0.1);
+    });
+
+    it("wind: a ball begins to roll", () => {
+      expect(nudge([floor, ball], "ball", {}, "wind").x).toBeGreaterThan(0.1);
+    });
+  });
+
+  it("a ball that floated in zero gravity for 10 seconds falls when gravity comes back", () => {
     const world = create([{ id: "ball", type: "ball", position: [0, 9, 0], radius: 0.25, mass: 1 }], {
       gravity: 0,
     });
-    runUntilAsleep(world);
+    run(world, TEN_SECONDS);
     world.setSettings(settingsOf({ gravity: 9.8 }));
     run(world, 120);
     const fallen = 9 - bodyOf(world, "ball").translation().y;
@@ -135,25 +197,48 @@ describe("changing a slider wakes sleeping objects", () => {
   });
 
   // Rapier ignores new friction in a contact that is not moving. See setSettings.
-  it.each(["asleep", "just settled"])("a crate parked on a slope slides when friction goes to 0 (%s)", (state) => {
-    const world = create(
-      [
-        { id: "slope", type: "box", position: [0, 0, 0], rotation: SLOPE, size: [40, 1, 10] },
-        { id: "crate", type: "box", position: [-SIN_20, COS_20, 0], rotation: SLOPE, size: [1, 1, 1], mass: 60 },
-      ],
-      { friction: 1, bounciness: 0 },
-    );
-    const crate = bodyOf(world, "crate");
-    if (state === "asleep") runUntilAsleep(world);
-    else run(world, 20);
+  it.each(["after 10 seconds", "just settled", "put to sleep by hand"])(
+    "a crate parked on a slope slides when friction goes to 0 (%s)",
+    (state) => {
+      const world = create(onSlope, { friction: 1, bounciness: 0 });
+      const crate = bodyOf(world, "crate");
+      run(world, state === "after 10 seconds" ? TEN_SECONDS : 20);
+      if (state === "put to sleep by hand") crate.sleep();
 
-    const start = crate.translation();
-    world.setSettings(settingsOf({ friction: 0, bounciness: 0 }));
-    run(world, 120);
-    const end = crate.translation();
-    const slid = Math.hypot(end.x - start.x, end.y - start.y);
-    const expected = 0.5 * 9.8 * SIN_20; // half g sin(20°) t², after one second
-    expect(Math.abs(slid / expected - 1)).toBeLessThan(0.02);
+      const start = crate.translation();
+      world.setSettings(settingsOf({ friction: 0, bounciness: 0 }));
+      run(world, 120);
+      const slid = distance(crate.translation(), start);
+      const expected = 0.5 * 9.8 * SIN_20; // half g sin(20°) t², after one second
+      expect(Math.abs(slid / expected - 1)).toBeLessThan(0.02);
+    },
+  );
+});
+
+describe("very slow movement never freezes", () => {
+  const shapes: MissionObject[] = [
+    { id: "ball", type: "ball", position: [0, 0, 0], radius: 0.25, mass: 7 },
+    { id: "crate", type: "box", position: [3, 0, 0], size: [1, 1, 1], mass: 60 },
+    { id: "drum", type: "cylinder", position: [6, 0, 0], radius: 0.3, height: 0.9, mass: 20 },
+  ];
+
+  it.each([0.1, 0.2])("objects dropped at gravity %d fall by the formula for 10 seconds", (gravity) => {
+    const world = create(shapes, { gravity, airDensity: 0 });
+    for (let second = 1; second <= 10; second++) {
+      run(world, 120);
+      for (const body of movingBodies(world)) {
+        expect(Math.abs(-body.translation().y / (0.5 * gravity * second ** 2) - 1)).toBeLessThan(0.02);
+      }
+    }
+  });
+
+  it("objects drifting at 5 cm/s in zero gravity keep their speed for 20 seconds", () => {
+    const world = create(shapes.map((shape) => ({ ...shape, velocity: [0, 0, 0.05] as const })), { gravity: 0 });
+    run(world, 2400);
+    for (const body of movingBodies(world)) {
+      expect(body.linvel().z).toBe(Math.fround(0.05));
+      expect(Math.abs(body.translation().z / 1 - 1)).toBeLessThan(0.02);
+    }
   });
 });
 

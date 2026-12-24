@@ -31,14 +31,6 @@ export function run(world: SimWorld, steps: number): void {
 
 export const movingBodies = (world: SimWorld) => [...world.bodies.values()].filter((body) => body.isDynamic());
 
-export function runUntilAsleep(world: SimWorld): void {
-  for (let i = 0; i < 1200; i++) {
-    world.step();
-    if (movingBodies(world).every((body) => body.isSleeping())) return;
-  }
-  throw new Error("still awake after 10 seconds");
-}
-
 // A turn of 20 degrees about z, so the floor rises towards +x.
 export const SLOPE = [0, 0, 0.17364817766693033, 0.984807753012208] as const;
 export const SIN_20 = 0.3420201433256687;

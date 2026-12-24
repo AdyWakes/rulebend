@@ -11,7 +11,6 @@ import {
   floor,
   record,
   run,
-  runUntilAsleep,
   settingsOf,
 } from "./simHelpers.ts";
 
@@ -223,10 +222,10 @@ describe("wind on a resting object", () => {
     { object, id: object.id, wind: -wind },
   ]);
 
-  it.each(cases)("$wind m/s wakes a sleeping $id and pushes it that way", ({ object, id, wind }) => {
+  it.each(cases)("$wind m/s pushes a $id that has rested for 10 s that way", ({ object, id, wind }) => {
     const world = create([floor, object]);
     const body = bodyOf(world, id);
-    runUntilAsleep(world);
+    run(world, 1200);
     const start = body.translation().x;
 
     world.setSettings(settingsOf({ wind }));
@@ -236,8 +235,8 @@ describe("wind on a resting object", () => {
     expect(body.linvel().x * Math.sign(wind)).toBeGreaterThan(0);
   });
 
-  // setSettings wakes everything itself, so this puts the object to sleep in the wind instead.
-  it.each(cases)("$wind m/s wakes a $id that fell asleep while it was blowing", ({ object, id, wind }) => {
+  // Nothing falls asleep by itself, so this does it by hand.
+  it.each(cases)("$wind m/s wakes a $id that was put to sleep while it was blowing", ({ object, id, wind }) => {
     const world = create([floor, object], { wind });
     const body = bodyOf(world, id);
     run(world, 2); // Rapier wakes every new body on its first step
@@ -249,7 +248,7 @@ describe("wind on a resting object", () => {
     expect((body.translation().x - start) * Math.sign(wind)).toBeGreaterThan(0.5);
   });
 
-  // Rapier puts anything this slow to sleep after half a second, even while it speeds up.
+  // So slow that Rapier would put it to sleep after half a second if we let it.
   it("a light breeze keeps a ball rolling, at the speed the formula gives", () => {
     const world = create([floor, { ...beachBall, position: [0, 0.25, 0] }], { wind: 0.5 });
     const ball = bodyOf(world, "beach ball");
@@ -260,13 +259,6 @@ describe("wind on a resting object", () => {
       const gained = c * 0.5 * seconds;
       expect(error(ball.linvel().x, (0.5 * gained) / (1 + gained))).toBeLessThan(0.02);
     }
-  });
-
-  it("lets objects sleep when there is no air to push them", () => {
-    const world = create([floor, { ...beachBall, position: [0, 0.25, 0] }], { airDensity: 0, wind: 30 });
-    runUntilAsleep(world);
-    run(world, 120);
-    expect(bodyOf(world, "beach ball").isSleeping()).toBe(true);
   });
 });
 

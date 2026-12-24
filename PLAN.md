@@ -59,7 +59,7 @@ Friction makes the ball spin, and spin takes energy. A hollow ball that slides (
 A car climbs only if friction is greater than tan(θ). Gravity cancels here too.
 
 **Trap 4: sleeping objects ignore new settings.**
-The engine puts still objects to sleep. Wake every body whenever a slider changes.
+The engine puts still objects to sleep. Wake every body whenever a slider changes. We also turn sleeping off, see limit 4 in section 14.
 
 **Trap 5: mass does nothing without air.**
 Never design a mission where changing mass alone changes a fall in a vacuum.
@@ -320,7 +320,7 @@ Find the cause and explain it to me before changing any code.
 
 ## 14. Known engine limits
 
-Found in Rapier 0.21.0 while building `world.ts`. Check them again before changing the Rapier version.
+Found in Rapier 0.21.0 while building `src/sim`. Check them again before changing the Rapier version.
 
 **Limit 1: parked objects ignore new friction and bounciness.**
 A contact that is not moving keeps its old values, even after the object is woken ([Rapier issue 1091](https://github.com/dimforge/rapier/issues/1091)). `world.ts` gets around this by switching every collider off and on when a slider changes. Keep that step.
@@ -338,6 +338,14 @@ Rapier allows about 45° of turn per step, and no JavaScript setting changes tha
 | Car wheel | 0.32 m | about 30 m/s |
 
 If a rolling object is slower than the formula says, check this first. Use a bigger radius or a lower speed, and never loosen the test.
+
+**Limit 4: slow objects freeze, so sleeping is turned off.**
+Rapier puts anything slower than about 0.1 m/s to sleep after half a second, even if it is still speeding up. A ball dropped at gravity 0.1 or 0.2 stopped in mid-air after 1 to 3 cm. `world.ts` now calls `setCanSleep(false)` on every moving object. Do the same for any body created elsewhere, such as the car. Measured with sleeping off:
+- Once settled, boxes, stacks, balls and standing drums move less than 0.2 mm in a minute, also on slopes just below the slipping point.
+- 40 objects take about 0.26 ms per step on the laptop, and 60 fps needs two steps per frame.
+
+**Limit 5: a cylinder on its side rolls away by itself. Not solved, fix before prompt C6.**
+On flat ground with no wind, a parked drum speeds itself up to about 0.63 m/s and rolls 33 m in a minute. A rough test car on four cylinder wheels rolled 62 m. This happened with sleeping on as well, except for a single parked drum. Balls and boxes are fine. A standing drum is too, but one placed exactly above the centre of the floor hops 18 mm in the first second. The likely cause is that Rapier reuses old contact points until a shape has turned 1°, so the ground pushes slightly behind the centre. Until this is fixed, do not put a lying drum in a mission.
 
 **Direction rule: gravity angle is positive towards +x.**
 0° is straight down, 90° pulls along +x and -90° along -x.

@@ -146,7 +146,12 @@ function build(
 
 function bodyDesc(object: MissionObject): RAPIER.RigidBodyDesc {
   const { position, rotation, mass, velocity, fast = false } = object;
-  const desc = mass === undefined ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic();
+  // Rapier puts anything slower than about 0.1 m/s to sleep after half a second, even a ball
+  // that has just begun to fall in low gravity, which then hangs in the air. So nothing sleeps.
+  const desc =
+    mass === undefined
+      ? RAPIER.RigidBodyDesc.fixed()
+      : RAPIER.RigidBodyDesc.dynamic().setCanSleep(false);
   desc.setTranslation(...position).setCcdEnabled(fast);
   if (rotation) {
     // Rapier bends the shape if the length is not exactly 1, and typed digits are rounded.

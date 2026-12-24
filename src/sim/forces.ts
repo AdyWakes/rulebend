@@ -38,8 +38,5 @@ export function dragForce(
 export function applyDrag(body: RAPIER.RigidBody, drag: Drag, mass: number, air: Air): void {
   // Rapier keeps a force until it is cleared, so without this they would add up.
   body.resetForces(false);
-  // Wind has to wake the body on every step. Otherwise Rapier puts a ball that a light breeze
-  // is still speeding up to sleep, and it stops dead. Still air only slows things down, so
-  // there objects may rest.
-  body.addForce(dragForce(drag, mass, body.linvel(), air), air.wind !== 0);
+  body.addForce(dragForce(drag, mass, body.linvel(), air), true);
 }
