@@ -129,8 +129,9 @@ describe("the 7 formulas", () => {
     });
   });
 
-  // Below a bounciness of about 0.7 the error grows past 2%. See limit 7 in PLAN.md section 14.
+  // Below a bounciness of about 0.5 the error grows past 2%. See limit 7 in PLAN.md section 14.
   it.each([
+    { bounciness: 0.5, gravity: 9.8 },
     { bounciness: 0.7, gravity: 9.8 },
     { bounciness: 0.8, gravity: 9.8 },
     { bounciness: 0.95, gravity: 9.8 },
@@ -215,12 +216,19 @@ describe("the 7 formulas", () => {
     });
   });
 
-  // At almost 9 m/s it moves more than a quarter of its radius per step, which is when Rapier starts to
-  // cut its steps short. This fails without maxCcdSubsteps in world.ts.
   it("rolling hollow ball through a curve, fast: v² = 1.2 g h", () => {
     check("7 Rolling hollow ball", "through a curve, gravity 25", "m²/s²", (shift) => {
       const { speedSquared, height } = jump({ gravity: 25, friction: 0.6, shift });
       return { expected: 1.2 * 25 * height, measured: speedSquared };
+    });
+  });
+
+  // This one moves more than a quarter of its radius per step, which is when Rapier starts to cut
+  // steps short. It fails without maxCcdSubsteps in world.ts. See limit 6 in PLAN.md section 14.
+  it("small ball sliding through a curve, very fast: v² = 2 g h", () => {
+    check("Sliding ball", "radius 0.1 m, through a curve, gravity 25", "m²/s²", (shift) => {
+      const { speedSquared, height } = jump({ gravity: 25, friction: 0, radius: 0.1, shift });
+      return { expected: 2 * 25 * height, measured: speedSquared };
     });
   });
 });
@@ -229,12 +237,9 @@ describe("a hollow ball rolls down a hill and jumps", () => {
   /** R = v² sin(2θ)/g with v² = 1.2 g h when it rolls, or 2 g h when it slides. The g cancels. */
   const distance = (share: number, height: number) => share * height * Math.sin(radians(2 * LIP));
 
-  // The 0.25 m ball is only checked up to Earth gravity. Above that it spins too fast for our step
-  // and its jump comes out up to 3% short. See limit 8 in PLAN.md section 14.
-  it.each([
-    ...[0.1, 1.6, 5, 9.8].map((gravity) => ({ radius: 0.25, gravity })),
-    ...[0.1, 1.6, 5, 9.8, 15, 25].map((gravity) => ({ radius: 0.5, gravity })),
-  ])("and goes the same distance at any gravity: radius $radius, gravity $gravity", ({ radius, gravity }) => {
+  it.each(
+    [0.25, 0.5].flatMap((radius) => [0.1, 1.6, 5, 9.8, 15, 25].map((gravity) => ({ radius, gravity }))),
+  )("and goes the same distance at any gravity: radius $radius, gravity $gravity", ({ radius, gravity }) => {
     check("Fact 1: same jump", `radius ${radius} m, gravity ${gravity}`, "m", (shift) => {
       const { range, height } = jump({ gravity, friction: 0.6, radius, shift });
       return { expected: distance(1.2, height), measured: range };

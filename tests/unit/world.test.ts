@@ -1,7 +1,6 @@
 import type RAPIER from "@dimforge/rapier3d-deterministic-compat";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { PARAMS, defaultSettings, toValue, type ParamName, type Settings } from "../../src/sim/params.ts";
-import { FIXED_STEP } from "../../src/sim/runner.ts";
 import { SimWorld, loadPhysics, type MissionObject } from "../../src/sim/world.ts";
 import {
   COS_20,
@@ -15,6 +14,7 @@ import {
   movingBodies,
   record,
   run,
+  seconds,
   settingsOf,
 } from "./simHelpers.ts";
 
@@ -45,22 +45,22 @@ function contactOf(world: SimWorld, a: string, b: string) {
 describe("same settings, same result", () => {
   const settings = { bounciness: 0.5, gravityAngle: 5 };
 
-  it("two runs give identical positions at every one of 1200 steps", () => {
-    const first = record(create(busyYard.objects, settings), 1200);
-    const second = record(create(busyYard.objects, settings), 1200);
-    expect(first).toHaveLength(1200);
+  it("two runs give identical positions at every step for 10 seconds", () => {
+    const first = record(create(busyYard.objects, settings), seconds(10));
+    const second = record(create(busyYard.objects, settings), seconds(10));
+    expect(first).toHaveLength(seconds(10));
     expect(firstDifference(first, second)).toBe("none");
 
     // Proves the comparison can fail: one step of one slider changes the outcome.
-    const other = record(create(busyYard.objects, { ...settings, bounciness: 0.51 }), 1200);
+    const other = record(create(busyYard.objects, { ...settings, bounciness: 0.51 }), seconds(10));
     expect(firstDifference(first, other)).not.toBe("none");
   });
 
   it("a reset run repeats the first one", () => {
     const world = create(busyYard.objects, settings);
-    const first = record(world, 1200);
+    const first = record(world, seconds(10));
     world.reset();
-    expect(firstDifference(first, record(world, 1200))).toBe("none");
+    expect(firstDifference(first, record(world, seconds(10)))).toBe("none");
   });
 
   it("a hollow ball on a track repeats too, also after a reset", () => {
@@ -70,27 +70,27 @@ describe("same settings, same result", () => {
       { id: "ball", type: "ball", position: [0.6, 0.1, 0], radius: 0.25, mass: 5, hollow: true },
     ];
     const world = create(yard, settings);
-    const first = record(world, 600);
+    const first = record(world, seconds(5));
     expect(bodyOf(world, "ball").translation().x).toBeGreaterThan(8); // it rolled off the far end
-    expect(firstDifference(first, record(create(yard, settings), 600))).toBe("none");
+    expect(firstDifference(first, record(create(yard, settings), seconds(5)))).toBe("none");
     world.reset();
-    expect(firstDifference(first, record(world, 600))).toBe("none");
+    expect(firstDifference(first, record(world, seconds(5)))).toBe("none");
   });
 
   it("reset keeps slider values that were changed", () => {
     const world = create(busyYard.objects);
-    run(world, 50);
+    run(world, seconds(0.4));
     world.setSettings(settingsOf(settings));
     world.reset();
-    const expected = record(create(busyYard.objects, settings), 600);
-    expect(firstDifference(expected, record(world, 600))).toBe("none");
+    const expected = record(create(busyYard.objects, settings), seconds(5));
+    expect(firstDifference(expected, record(world, seconds(5)))).toBe("none");
   });
 
   it("setting the sliders before the first step is the same as building with them", () => {
     const world = create(busyYard.objects);
     world.setSettings(settingsOf(settings));
-    const expected = record(create(busyYard.objects, settings), 600);
-    expect(firstDifference(expected, record(world, 600))).toBe("none");
+    const expected = record(create(busyYard.objects, settings), seconds(5));
+    expect(firstDifference(expected, record(world, seconds(5)))).toBe("none");
   });
 });
 
@@ -100,9 +100,9 @@ describe("memory", () => {
   it("200 resets do not grow memory", () => {
     const world = create(busyYard.objects);
     const playAndReset = () => {
-      run(world, 30);
+      run(world, seconds(0.25));
       world.setSettings(settingsOf({ friction: 0.3 }));
-      run(world, 30);
+      run(world, seconds(0.25));
       world.reset();
     };
     for (let i = 0; i < 5; i++) playAndReset(); // reach the normal working size
@@ -113,13 +113,13 @@ describe("memory", () => {
 
   it("the check above can see a leak: 200 worlds that are not freed do grow it", () => {
     const before = megabytes();
-    for (let i = 0; i < 200; i++) run(create(busyYard.objects), 30);
+    for (let i = 0; i < 200; i++) run(create(busyYard.objects), seconds(0.25));
     expect(megabytes()).toBeGreaterThan(before + 5);
   });
 });
 
 describe("objects at rest", () => {
-  const TEN_SECONDS = 1200;
+  const TEN_SECONDS = seconds(10);
   const parked: MissionObject[] = [
     floor,
     { id: "crate", type: "box", position: [0, 0.5, 0], size: [1, 1, 1], mass: 60 },
@@ -139,9 +139,9 @@ describe("objects at rest", () => {
     { name: "on a 20 degree slope that slips below friction 0.364", objects: onSlope, friction: 0.37 },
   ])("never sleep, jitter or creep in a minute $name", ({ objects, friction }) => {
     const world = create(objects, { friction });
-    run(world, 120); // settle
+    run(world, seconds(1)); // settle
     const start = movingBodies(world).map((body) => body.translation());
-    for (let i = 0; i < 7200; i++) {
+    for (let i = 0; i < seconds(60); i++) {
       world.step();
       movingBodies(world).forEach((body, k) => {
         if (body.isSleeping()) throw new Error("asleep");
@@ -164,7 +164,7 @@ describe("objects at rest", () => {
       const start = body.translation();
       const settings = settingsOf(before);
       world.setSettings({ ...settings, [name]: settings[name] + by });
-      run(world, 480);
+      run(world, seconds(4));
       const end = body.translation();
       return { world, x: end.x - start.x, y: end.y - start.y };
     };
@@ -205,7 +205,7 @@ describe("objects at rest", () => {
     });
     run(world, TEN_SECONDS);
     world.setSettings(settingsOf({ gravity: 9.8 }));
-    run(world, 120);
+    run(world, seconds(1));
     const fallen = 9 - bodyOf(world, "ball").translation().y;
     expect(Math.abs(fallen / 4.9 - 1)).toBeLessThan(0.02); // half g t², after one second
   });
@@ -216,12 +216,12 @@ describe("objects at rest", () => {
     (state) => {
       const world = create(onSlope, { friction: 1, bounciness: 0 });
       const crate = bodyOf(world, "crate");
-      run(world, state === "after 10 seconds" ? TEN_SECONDS : 20);
+      run(world, state === "after 10 seconds" ? TEN_SECONDS : seconds(1 / 6));
       if (state === "put to sleep by hand") crate.sleep();
 
       const start = crate.translation();
       world.setSettings(settingsOf({ friction: 0, bounciness: 0 }));
-      run(world, 120);
+      run(world, seconds(1));
       const slid = distance(crate.translation(), start);
       const expected = 0.5 * 9.8 * SIN_20; // half g sin(20°) t², after one second
       expect(Math.abs(slid / expected - 1)).toBeLessThan(0.02);
@@ -239,7 +239,7 @@ describe("very slow movement never freezes", () => {
   it.each([0.1, 0.2])("objects dropped at gravity %d fall by the formula for 10 seconds", (gravity) => {
     const world = create(shapes, { gravity, airDensity: 0 });
     for (let second = 1; second <= 10; second++) {
-      run(world, 120);
+      run(world, seconds(1));
       for (const body of movingBodies(world)) {
         expect(Math.abs(-body.translation().y / (0.5 * gravity * second ** 2) - 1)).toBeLessThan(0.02);
       }
@@ -248,7 +248,7 @@ describe("very slow movement never freezes", () => {
 
   it("objects drifting at 5 cm/s in zero gravity keep their speed for 20 seconds", () => {
     const world = create(shapes.map((shape) => ({ ...shape, velocity: [0, 0, 0.05] as const })), { gravity: 0 });
-    run(world, 2400);
+    run(world, seconds(20));
     for (const body of movingBodies(world)) {
       expect(body.linvel().z).toBe(Math.fround(0.05));
       expect(Math.abs(body.translation().z / 1 - 1)).toBeLessThan(0.02);
@@ -269,7 +269,7 @@ describe("a real contact uses the slider values", () => {
   // Rapier stores 32-bit numbers, so 0.6 reads back as 0.6000000238. Math.fround does the same.
   it("exactly, at every friction and bounciness step, while the objects keep touching", () => {
     const world = create(touching);
-    run(world, 20);
+    run(world, seconds(1 / 6));
     for (let steps = 0; steps <= PARAMS.friction.max; steps++) {
       const settings = {
         ...defaultSettings(),
@@ -296,10 +296,10 @@ describe("a real contact uses the slider values", () => {
       { friction, bounciness: 0 },
     );
     const slab = bodyOf(world, "slab");
-    run(world, 6);
+    run(world, seconds(0.05));
     const before = slab.linvel().x;
-    run(world, 48);
-    const measured = (before - slab.linvel().x) / (48 * FIXED_STEP) / 9.8;
+    run(world, seconds(0.4));
+    const measured = (before - slab.linvel().x) / 0.4 / 9.8;
     expect(slab.linvel().x).toBeGreaterThan(0); // still sliding, so friction acted all along
     expect(Math.abs(measured - friction)).toBeLessThanOrEqual(0.02 * friction);
   });
@@ -332,7 +332,7 @@ describe("building", () => {
       ],
       { bounciness: 0 },
     );
-    run(world, 240);
+    run(world, seconds(2));
     expect([...world.bodies.keys()]).toEqual(["floor", "box", "ball", "drum"]);
     expect(bodyOf(world, "floor").isFixed()).toBe(true);
     for (const [id, height, mass] of [["box", 0.4, 60], ["ball", 0.3, 7], ["drum", 0.45, 20]] as const) {
@@ -341,8 +341,8 @@ describe("building", () => {
     }
   });
 
-  it("steps by exactly 1/120 s", () => {
-    expect(create([]).physics.timestep).toBe(Math.fround(FIXED_STEP));
+  it("steps by exactly 1/240 s", () => {
+    expect(create([]).physics.timestep).toBe(Math.fround(1 / 240));
   });
 
   it("turns gravity by the angle: 0 is down, positive leans towards +x", () => {
@@ -369,12 +369,12 @@ describe("building", () => {
   describe("fast objects", () => {
     // It moves 0.83 m a step: from x = 4.57 straight to 5.40, clear of the panel both times.
     const ball = {
-      id: "ball", type: "ball", position: [0.4, 0, 0], radius: 0.1, mass: 1, velocity: [100, 0, 0],
+      id: "ball", type: "ball", position: [0.4, 0, 0], radius: 0.1, mass: 1, velocity: [200, 0, 0],
     } as const;
     const panel = { id: "panel", type: "box", position: [5, 0, 0], size: [0.05, 4, 4] } as const;
     const ballEndsBeyondPanel = (objects: MissionObject[]) => {
       const world = create(objects, { gravity: 0 });
-      run(world, 30);
+      run(world, seconds(0.25));
       return bodyOf(world, "ball").translation().x > bodyOf(world, "panel").translation().x;
     };
 

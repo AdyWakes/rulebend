@@ -216,7 +216,7 @@ at rest; survives friction 0 and 1.5, and bounciness 0.95, without exploding.
 
 **C7. Runner and pass checks** (xhigh)
 ```
-Build src/sim/runner.ts: fixed 1/120 s steps, an accumulator, at most 8 steps per
+Build src/sim/runner.ts: fixed 1/240 s steps, an accumulator, at most 16 steps per
 frame so a slow device never freezes. States: ready, running, passed, failed.
 Slow motion changes only how many steps run. Record every object's position each
 step for replays. Support these pass checks: firstTouchInZone, restsInZone,

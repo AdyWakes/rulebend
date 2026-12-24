@@ -1,5 +1,6 @@
 import { afterEach, expect } from "vitest";
 import { defaultSettings, toSteps, type ParamName, type Settings } from "../../src/sim/params.ts";
+import { FIXED_STEP } from "../../src/sim/runner.ts";
 import { SimWorld, type Mission, type MissionObject } from "../../src/sim/world.ts";
 
 const open: SimWorld[] = [];
@@ -24,6 +25,9 @@ export function bodyOf(world: SimWorld, id: string) {
   if (!body) throw new Error(`no object "${id}"`);
   return body;
 }
+
+/** How many steps that takes. Tests say how long they last, so they do not depend on the step. */
+export const seconds = (time: number): number => Math.round(time / FIXED_STEP);
 
 export function run(world: SimWorld, steps: number): void {
   for (let i = 0; i < steps; i++) world.step();

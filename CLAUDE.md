@@ -2,7 +2,7 @@ Rulebend: a browser puzzle game where the player only changes physics settings.
 Read PLAN.md, and ART.md for any visual work, before starting. Work on one stage at a time.
 
 - src/sim must never import three or use the DOM.
-- Fixed physics step of 1/120 s. Slow motion never changes step size.
+- Fixed physics step of 1/240 s. Slow motion never changes step size.
 - Keep the Rapier version pinned. Look up its current docs before using an API.
 - Every mission must pass `npm run solve`. Never widen a pass condition to
   make a mission pass without telling me.

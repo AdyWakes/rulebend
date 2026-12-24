@@ -11,6 +11,7 @@ import {
   floor,
   record,
   run,
+  seconds,
   settingsOf,
 } from "./simHelpers.ts";
 
@@ -74,7 +75,7 @@ describe("in the world", () => {
   it("no air means no force, however strong the wind", () => {
     const world = flying(beachBall, [3, 4, 5], { airDensity: 0, wind: 30 });
     const ball = bodyOf(world, "beach ball");
-    for (let i = 0; i < 1200; i++) {
+    for (let i = 0; i < seconds(10); i++) {
       world.step();
       expect(ball.userForce()).toEqual({ x: 0, y: 0, z: 0 });
       expect(ball.linvel()).toEqual({ x: 3, y: 4, z: 5 });
@@ -87,7 +88,7 @@ describe("in the world", () => {
     // m dv/dt = -k v² gives v = v0 / (1 + k v0 t / m).
     const k = 0.5 * 1.2 * 0.47 * Math.PI * 0.25 ** 2;
     let last = 14;
-    for (let step = 1; step <= 600; step++) {
+    for (let step = 1; step <= seconds(5); step++) {
       world.step();
       const speed = ball.linvel().z;
       expect(speed).toBeLessThan(last);
@@ -100,7 +101,7 @@ describe("in the world", () => {
   it("an object moving with the wind feels nothing", () => {
     const world = flying(beachBall, [12, 0, 0], { airDensity: 3, wind: 12 });
     const ball = bodyOf(world, "beach ball");
-    for (let i = 0; i < 1200; i++) {
+    for (let i = 0; i < seconds(10); i++) {
       world.step();
       expect(ball.userForce()).toEqual({ x: 0, y: 0, z: 0 });
       expect(ball.linvel()).toEqual({ x: 12, y: 0, z: 0 });
@@ -125,7 +126,7 @@ describe("in the world", () => {
   it("forces never build up: each step holds only its own", () => {
     const world = flying(beachBall, [0, 9, 0], { airDensity: 1.2, wind: 8, gravity: 9.8 });
     const ball = bodyOf(world, "beach ball");
-    for (let i = 0; i < 600; i++) {
+    for (let i = 0; i < seconds(5); i++) {
       const expected = dragForce(beachBall.drag, beachBall.mass, ball.linvel(), { density: 1.2, wind: 8 });
       world.step();
       const { x, y, z } = ball.userForce();
@@ -148,7 +149,7 @@ describe("in the world", () => {
       ],
       { gravity: 0, airDensity: 3, wind: 30 },
     );
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < seconds(2); i++) {
       world.step();
       const { x, y } = bodyOf(world, "sheet").linvel();
       expect(x).toBeCloseTo(30, 4);
@@ -161,7 +162,7 @@ describe("in the world", () => {
       [{ id: "ball", type: "ball", position: [0, 0, 0], radius: 0.25, mass: 1, velocity: [5, 0, 0] }],
       { gravity: 0, airDensity: 3, wind: -30 },
     );
-    run(world, 600);
+    run(world, seconds(5));
     expect(bodyOf(world, "ball").linvel()).toEqual({ x: 5, y: 0, z: 0 });
   });
 });
@@ -180,7 +181,7 @@ describe("a bowling ball and a beach ball dropped 5 m", () => {
     const landing = (id: string) => ({ body: bodyOf(world, id), speed: 0, time: 0 });
     const [bowling, beach] = [landing("bowling ball"), landing("beach ball")];
     for (let step = 1; bowling.time === 0 || beach.time === 0; step++) {
-      if (step > 600) throw new Error("a ball never landed");
+      if (step > seconds(5)) throw new Error("a ball never landed");
       world.step();
       for (const ball of [bowling, beach]) {
         const speed = ball.body.linvel().y;
@@ -225,11 +226,11 @@ describe("wind on a resting object", () => {
   it.each(cases)("$wind m/s pushes a $id that has rested for 10 s that way", ({ object, id, wind }) => {
     const world = create([floor, object]);
     const body = bodyOf(world, id);
-    run(world, 1200);
+    run(world, seconds(10));
     const start = body.translation().x;
 
     world.setSettings(settingsOf({ wind }));
-    run(world, 120);
+    run(world, seconds(1));
     expect(body.isSleeping()).toBe(false);
     expect((body.translation().x - start) * Math.sign(wind)).toBeGreaterThan(0.5);
     expect(body.linvel().x * Math.sign(wind)).toBeGreaterThan(0);
@@ -243,7 +244,7 @@ describe("wind on a resting object", () => {
     body.sleep();
     expect(body.isSleeping()).toBe(true);
     const start = body.translation().x;
-    run(world, 120);
+    run(world, seconds(1));
     expect(body.isSleeping()).toBe(false);
     expect((body.translation().x - start) * Math.sign(wind)).toBeGreaterThan(0.5);
   });
@@ -254,9 +255,9 @@ describe("wind on a resting object", () => {
     const ball = bodyOf(world, "beach ball");
     // A rolling solid ball resists like 1.4 times its mass: v = w (c w t) / (1 + c w t).
     const c = (0.5 * 1.2 * 0.47 * Math.PI * 0.25 ** 2) / (1.4 * 0.15);
-    for (const seconds of [2, 4, 6, 8, 10]) {
-      run(world, 240);
-      const gained = c * 0.5 * seconds;
+    for (const time of [2, 4, 6, 8, 10]) {
+      run(world, seconds(2));
+      const gained = c * 0.5 * time;
       expect(error(ball.linvel().x, (0.5 * gained) / (1 + gained))).toBeLessThan(0.02);
     }
   });
@@ -268,16 +269,16 @@ describe("same settings, same result, with wind on", () => {
   );
   const settings = { wind: 12.5, bounciness: 0.5 };
 
-  it("two runs give identical positions at every one of 1200 steps, and so does a reset", () => {
+  it("two runs give identical positions at every step for 10 seconds, and so does a reset", () => {
     const world = create(windyYard, settings);
-    const first = record(world, 1200);
-    expect(first).toHaveLength(1200);
-    expect(firstDifference(first, record(create(windyYard, settings), 1200))).toBe("none");
+    const first = record(world, seconds(10));
+    expect(first).toHaveLength(seconds(10));
+    expect(firstDifference(first, record(create(windyYard, settings), seconds(10)))).toBe("none");
     world.reset();
-    expect(firstDifference(first, record(world, 1200))).toBe("none");
+    expect(firstDifference(first, record(world, seconds(10)))).toBe("none");
 
     // Proves the comparison can fail: one step of the wind slider changes the outcome.
-    const other = record(create(windyYard, { ...settings, wind: 13 }), 1200);
+    const other = record(create(windyYard, { ...settings, wind: 13 }), seconds(10));
     expect(firstDifference(first, other)).not.toBe("none");
   });
 });

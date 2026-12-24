@@ -128,7 +128,7 @@ CREDITS.md     source and licence of every asset
 **The key rule:** `sim/` never knows graphics exist. That lets the tester run thousands of attempts without drawing anything, and lets you replace all the art without breaking a mission.
 
 **Simulation loop**
-- Fixed step of 1/120 s. Never tie physics to frame rate.
+- Fixed step of 1/240 s. Never tie physics to frame rate.
 - Slow motion changes how many steps run per frame, never the size of a step.
 - Drag force on each object: `F = 0.5 * airDensity * dragCoefficient * area * |v| * v`, where `v` is the wind velocity minus the object's velocity.
 - Reset rebuilds the world from the mission data in the same order every time.
@@ -273,7 +273,7 @@ Rulebend: a browser puzzle game where the player only changes physics settings.
 Read PLAN.md, and ART.md for any visual work, before starting. Work on one stage at a time.
 
 - src/sim must never import three or use the DOM.
-- Fixed physics step of 1/120 s. Slow motion never changes step size.
+- Fixed physics step of 1/240 s. Slow motion never changes step size.
 - Keep the Rapier version pinned. Look up its current docs before using an API.
 - Every mission must pass `npm run solve`. Never widen a pass condition to
   make a mission pass without telling me.
@@ -322,7 +322,7 @@ Find the cause and explain it to me before changing any code.
 
 ## 14. Known engine limits
 
-Found in Rapier 0.21.0 while building `src/sim`. Check them again before changing the Rapier version.
+Found in Rapier 0.21.0 while building `src/sim`. Every number is measured with our step of 1/240 s. Check them again before changing the Rapier version or the step.
 
 **Limit 1: parked objects ignore new friction and bounciness.**
 A contact that is not moving keeps its old values, even after the object is woken ([Rapier issue 1091](https://github.com/dimforge/rapier/issues/1091)). `world.ts` gets around this by switching every collider off and on when a slider changes. Keep that step.
@@ -330,45 +330,45 @@ A contact that is not moving keeps its old values, even after the object is woke
 **Limit 2: two fast objects can pass through each other.**
 Continuous collision detection between two moving objects only works when just one of them has it on. Mark only the quick object as `fast` in the mission file. Fixed objects always stop everything.
 
-**Limit 3: nothing can spin faster than about 94 rad/s. Not solved.**
-Rapier allows about 45° of turn per step, and no JavaScript setting changes that. A ball that rolls faster than its limit gets braked by friction: a bowling ball rolling at 14 m/s dropped to 9.9 m/s in 5 seconds. Keep speed divided by radius below 94:
+**Limit 3: nothing can spin faster than about 188 rad/s. Not solved.**
+Rapier allows about 45° of turn per step, and no JavaScript setting changes that. A ball that rolls faster than its limit gets braked by friction: a bowling ball rolling at 26 m/s dropped to 20.1 m/s in 5 seconds. Keep speed divided by radius below 188:
 
 | Object | Radius | Fastest clean roll |
 |---|---|---|
-| Bowling ball | 0.108 m | about 10 m/s |
-| Beach ball, hollow steel ball | 0.25 m | about 23 m/s |
-| Car wheel | 0.32 m | about 30 m/s |
+| Bowling ball | 0.108 m | about 20 m/s |
+| Beach ball, hollow steel ball | 0.25 m | about 46 m/s |
+| Car wheel | 0.32 m | about 59 m/s |
 
 If a rolling object is slower than the formula says, check this first. Use a bigger radius or a lower speed, and never loosen the test.
 
 **Limit 4: slow objects freeze, so sleeping is turned off.**
 Rapier puts anything slower than about 0.1 m/s to sleep after half a second, even if it is still speeding up. A ball dropped at gravity 0.1 or 0.2 stopped in mid-air after 1 to 3 cm. `world.ts` now calls `setCanSleep(false)` on every moving object. Do the same for any body created elsewhere, such as the car. Measured with sleeping off:
-- Once settled, boxes, stacks, balls and standing drums move less than 0.2 mm in a minute, also on slopes just below the slipping point.
-- 40 objects take about 0.26 ms per step on the laptop, and 60 fps needs two steps per frame.
+- Once settled, crates and drums still creep a little. On flat ground nothing moved more than 0.9 mm in a minute, and the worst was the top of a stack of four crates. On a 20° slope a crate crept 0.2 mm and a standing drum about 2 mm. Balls did not move. So let `staysStill` checks ignore a few millimetres.
+- 40 objects take about 0.2 ms per step on the laptop. 60 fps needs four steps per frame, so 0.8 to 0.9 ms of the 16.7 ms available.
 
 **Limit 5: a cylinder on its side rolls away by itself. Not solved, fix before prompt C6.**
-On flat ground with no wind, a parked drum speeds itself up to about 0.63 m/s and rolls 33 m in a minute. A rough test car on four cylinder wheels rolled 62 m. This happened with sleeping on as well, except for a single parked drum. Balls and boxes are fine. A standing drum is too, but one placed exactly above the centre of the floor hops 18 mm in the first second. The likely cause is that Rapier reuses old contact points until a shape has turned 1°, so the ground pushes slightly behind the centre. Until this is fixed, do not put a lying drum in a mission.
+On flat ground with no wind, a parked drum speeds itself up to about 1.3 m/s and rolls 52 to 58 m in a minute. A rough test car on four cylinder wheels rolled 64 m. The shorter step made this worse: with 1/120 s the drum reached half that speed. This happens with sleeping on as well. Balls and boxes are fine. A standing drum is too, but one placed exactly on the floor and exactly above its centre can hop 54 mm in the first second. Starting it 0.1 mm higher prevents that. The likely cause is that Rapier reuses old contact points until a shape has turned 1°, so the ground pushes slightly behind the centre. Until this is fixed, do not put a lying drum in a mission.
 
 **Limit 6: balls catch on the joints between boxes, so build curves as one `track`.**
-A hollow ball on a hill made of boxes lost 14 to 84% of its jump, at random, because it hit the hidden edge of the next box. Missions 7 and 8 must use the object type `track` for the hill and the curved entry. It is one smooth surface, with Rapier's fix for inner edges switched on. Turn the curve by at most about 0.25° per point.
-`world.ts` also sets `maxCcdSubsteps` to 2. With Rapier's default of 1, a ball that moves more than a quarter of its radius per step (7.5 m/s for a 0.25 m ball) was held back in the curve. Its energy came out up to 64% too low or 28% too high. Keep that line.
+A hollow ball on a hill made of boxes lost 8 to 74% of its jump, at random, because it hit the hidden edge of the next box. Missions 7 and 8 must use the object type `track` for the hill and the curved entry. It is one smooth surface, with Rapier's fix for inner edges switched on. Turn the curve by at most about 0.25° per point.
+`world.ts` also sets `maxCcdSubsteps` to 2. With Rapier's default of 1, a ball that moves more than a quarter of its radius per step (15 m/s for a 0.25 m ball, 6 m/s for a 0.1 m ball) is held back in the curve. A 0.1 m ball lost up to 44% of its energy. Keep that line.
 
 **Limit 7: a bounce can start a few centimetres too low. Not solved.**
-The ball sinks into the floor for part of a step before it bounces, by up to 6 cm in the worst case measured. The speed after the bounce is right, but the height is short by up to that much. After a high bounce this is little, after a low one it is a lot. Worst error for a 0.15 m ball:
+The ball sinks into the floor for part of a step before it bounces, by up to 4.5 cm in the worst case measured. The speed after the bounce is right, but the height is short by up to that much. After a high bounce this is little, after a low one it is a lot. Worst error for a 0.15 m ball:
 
 | Bounciness | 5 m drop, Earth | 2 m drop, Earth | 5 m drop, gravity 25 |
 |---|---|---|---|
-| 0.8 | 0.8% | 1.6% | 1.2% |
-| 0.7 | 1.0% | 2.1% | 1.7% |
-| 0.5 | 2.1% | 5.0% | 3.5% |
-| 0.2 | 13% | 35% | 22% |
+| 0.8 | 0.6% | 1.3% | 0.8% |
+| 0.7 | 0.7% | 1.3% | 1.3% |
+| 0.5 | 1.5% | 1.4% | 3.1% |
+| 0.2 | 11% | 8.6% | 22% |
 
 Mission 3 uses 0.78 to 0.89 and is fine. Do not design a mission around the exact height of a weak bounce.
 
 **Limit 8: a jump can start one step late. Not solved.**
-The end of a ramp holds an object until the next step, up to 1/120 s too long. Measured from the end of the lip, a jump shaped like mission 7 (20° lip) lands within about 3% of the formula, short or long. A fast spinning ball also loses a little: at gravity 25 the 0.25 m ball jumps up to 3.6% short, and at 15 up to 2.5%. So the accuracy test uses that ball only up to Earth gravity, and a 0.5 m ball for the whole slider. With the same start, that ball's longest and shortest jump between gravity 0.1 and 25 differ by up to 2.02%. Give every landing zone more room than this.
+The end of a ramp holds an object until the next step, up to 1/240 s too long. Measured from the end of the lip, a jump shaped like mission 7 (20° lip) lands between 1.5% short and 2.6% long. Measured from the point where the ball really takes off, it is within 2% at every gravity: up to 1.9% short from a 20° lip and 1.0% from the 40° lip in the accuracy test. With the same start, the longest and shortest jump between gravity 0.1 and 25 differ by up to 2.5%. Give every landing zone more room than this.
 
-Limits 3, 7 and 8 all come from the step of 1/120 s. In a trial with 1/240 s, the 0.25 m ball stayed within 1.2% at every gravity. That would double the physics work per second.
+Limits 3, 7 and 8 all come from the length of the step. We went from 1/120 s to 1/240 s because of them. It doubled the fastest roll and cut most bounce and jump errors, for twice the physics work per second. It made limits 4 (creep) and 5 (rolling drums) worse.
 
 **Direction rule: gravity angle is positive towards +x.**
 0° is straight down, 90° pulls along +x and -90° along -x.
