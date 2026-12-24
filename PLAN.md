@@ -20,11 +20,21 @@
 6. From mission 11, some missions are **live**: sliders can move while the scene is playing.
 
 **Stars**
-- 1 star: mission complete
-- 2 stars: complete while changing no more sliders than the target number
-- 3 stars: also meet the mission's bonus goal, such as leaving the glass unbroken
+- 3 stars: won on the first Go
+- 2 stars: won within three Goes
+- 1 star: won after that
 
-**After each run** show one short line of cause and effect, for example: "Half the gravity, about double the distance." No lecture and no formula unless the player opens "Why?".
+The best result is saved in the browser. So are Goes without a win, or reloading the page would give a new first Go. Hints cost no star. Bonus goals earn no star.
+
+**The player calculates, not guesses.** This is a rule for every mission, now and later:
+- A data panel shows every value the calculation needs, with units, taken from the mission file. It never shows the answer.
+- Marks in the scene show distances and heights, starting at the same zero as the data.
+- An exact slider value can be typed as well as dragged.
+- The Hint button gives the idea first, then the formula, never the final number.
+- After a run the player sees the target, the actual result and the difference.
+- The textbook formula, with the data shown and aimed at the middle of the target, must win. A test checks it. If it fails, fix the layout or the data shown, never the physics.
+
+**After each win** show one short line of cause and effect, for example: "Half the gravity, about double the distance."
 
 ---
 
@@ -93,14 +103,24 @@ What `npm run solve` found, where the built mission differs from the numbers abo
 |---|---|---|---|
 | 1 | gravity 5.6 to 7.4 | 6.7 to 7.4 | The front corner of the car touches first. It reaches about 65 cm further than the formula, which treats the car as a point. |
 | 2 | friction 0.62 to 0.73 | 0.66 to 0.68 | It does not. |
-| 3 | bounciness 0.81 to 0.89 | 0.83 to 0.85 | The centre of the ball has to peak between 3.15 and 3.85 m, because its radius is 15 cm. The plate leans by 10°, which turns part of the speed sideways, so the bounce has to be a little stronger. |
+| 3 | bounciness 0.80 to 0.87 | 0.81 to 0.83 | The bottom of the ball has to peak between 3 and 3.7 m, because the ball is 30 cm across. The plate leans by 6°, which turns a little of the speed sideways. |
+
+What the formula in the hint gives, aimed at the middle of the target:
+
+| # | Formula | Answer | Result |
+|---|---|---|---|
+| 1 | g = v₀² · sin(2θ) ÷ (d + 2 · h · sin(2θ)) | 6.19, so 6.2 | wins, 63 cm from the middle |
+| 2 | μ = v² ÷ (2 · g · d) | 0.668, so 0.67 | wins, 4 cm from the middle |
+| 3 | e = √(h₂ ÷ h₁) | 0.819, so 0.82 | wins, 14 cm from the middle |
 
 - Mission 1: the glass stands 12.5 m past the zone, not 3 m. The car lands at about 14 m/s and needs 14 m or more to brake, so a closer pane would break on every win. The platform begins 12 m after the ramp, so the default run lands on it and is really about 6 m short. Its wheels lock on landing, and a buffer stops it at the end.
 - Mission 1: after a short jump the car skids on into the painted zone, which looks like a win. So a cross marks where it touched down.
 - Mission 3: the bonus is for landing in the bucket. At such a high bounciness a ball bounces back to half its height, so the bucket is 1.8 m deep. A shallower one lets it out again.
-- Mission 3: the wall and the lamp are `hazards`: touching one fails the run and turns it red. Every losing setting touches one of them. That matters, because after a touch the ball can still fall into the bucket, as it does at 0.90. It did not change the winning range.
+- Mission 3: the wall and the lamp are `hazards`: touching one fails the run and turns it red. Every losing setting touches one of them. That matters, because after a touch the ball can still fall into the bucket, which would look like a win. When the lamp stops a ball inside the target, the result says "too high, stopped on the way" and not how far it is from the middle.
+- Mission 3: the plate used to lean by 10°. That cost so much height that the formula gave 0.80 while the winning range began at 0.81. So the plate now leans by 6°, and the wall, the lamp and the bucket moved closer. Heights now start at the plate, where the ball bounces. The pass condition is still a gap from 3 to 4 m.
 
 **Mission rules**
+- The player can calculate the answer, see section 1. Every mission has `data`, `target`, `note`, `hint` and `look.rulers`, and its formula in `tests/unit/missions.test.ts`. The test fails for a mission without one. A mission with no single formula, such as a live one, needs a decision before it is built.
 - The default settings must fail.
 - The winning range should cover roughly 4% to 25% of the slider. Smaller is annoying, larger is luck.
 - The goal must be readable from the scene in 3 seconds: a painted line, a flag, a glowing zone.
@@ -140,15 +160,18 @@ src/
     checks.ts      the pass checks and their "how close" sentences
     runner.ts      fixed-step loop, pass or fail, recording
     mission.ts     what a mission file has to export
+    target.ts      target, result and difference, taken from the pass check
   missions/    one data file per mission
   missionOrder.ts   in which order they are played
   game.ts      connects the page, the runner and the picture
+  progress.ts  stars, and the best result saved in the browser
   render/      scene, lighting, materials, effects, camera
     scene.ts       the picture of a mission: objects, paint, marks, flashes
     car.ts         the car as the player sees it, with round wheels
     path.ts        the line that shows the way of this run and the last one
+    ruler.ts       distance and height marks with numbers
     framing.ts     fits start and goal into the free part of the screen
-  ui/          sliders, goal text, results, mission select
+  ui/          sliders with a box to type in, data panel, mission select
   share/       turns settings into a link and back
 tools/
   solve.ts          mission tester: the command and its table
@@ -193,11 +216,16 @@ export default {
   hazards: [{ object: "car", touching: "wall", sentence: "Touched the wall" }], // optional: a touch fails the run
   timeLimit: 15,
   sliderTarget: 1,
-  bonus: { type: "staysStill", object: "glass", within: 0.05, goal: "Stop before the glass" }, // any pass check
+  bonus: { type: "staysStill", object: "glass", within: 0.05, goal: "Stop before the glass" }, // any pass check, earns no star
   why: "Half the gravity, about double the distance.",
+  data: [{ symbol: "v₀", label: "Speed before the ramp", value: SPEED, unit: "m/s" }], // the constants that build the objects
+  target: { symbol: "d", label: "Landing distance", result: "Landed at", check: "firstTouchInZone", axis: "x", none: "did not land" }, // limits come from the check
+  note: "Distances go from the end of the ramp to the first touch.",
+  hint: { idea: "Less gravity means a longer flight.", formula: ["d = v² · sin(2θ) ÷ g"] }, // never the answer
   look: { // only the picture, never the physics
     view: { x: [-13, 44], y: [0, 7] }, // what has to fit on every screen
     paint: [{ as: "goal", x: [20, 28], y: 2, z: [-2, 2] }],
+    rulers: [{ axis: "x", from: 0, to: 32, every: 4, minor: 1, at: [2, 2.03] }],
     marks: "landing"
   }
 }
@@ -315,7 +343,7 @@ Do one stage per session and commit after each. Do not start a stage until the p
 | 3 | Grey box version: plain shapes, sliders, Go, Reset | **5 friends play missions 1 to 3** |
 | 4 | Missions 4 to 9 | Every one passes the tester |
 | 5 | Realistic yard, lighting, car, sound | A screenshot makes someone ask if it's real, at 60 fps |
-| 6 | Stars, results, share links, saved progress | A link opens the same setup on a phone |
+| 6 | Share links, reset of saved progress (stars, results and saving are done) | A link opens the same setup on a phone |
 | 7 | Missions 10 to 12, live sliders, daily challenge | Full run-through test passes |
 | 8 | README, contributor guide, launch clip | A stranger adds a mission using only the guide |
 

@@ -76,6 +76,7 @@ export class Runner {
   #miss: Miss | undefined;
   #hit: Hazard | undefined;
   #watching: readonly Watcher[] = [];
+  #judged: readonly (Vec3 | undefined)[] = [];
   #undecided: readonly Watcher[] = [];
   #recording: Tape;
   /** Seconds that were shown but not played yet. */
@@ -117,9 +118,10 @@ export class Runner {
     return this.#hit;
   }
 
-  /** Where the object first touched down, in a mission that is about that. */
-  get touchedAt(): Vec3 | undefined {
-    return this.#watching.find((watcher) => watcher.touchedAt)?.touchedAt;
+  /** The place that the first check of this type has judged, once the run has a result. */
+  judgedAt(type: PassCheck["type"]): Vec3 | undefined {
+    if (this.#state !== "passed" && this.#state !== "failed") return undefined;
+    return this.#judged[this.#checks.findIndex((check) => check.type === type)];
   }
 
   /** How far the screen is between the last two steps, from 0 to 1, so that it can move smoothly. */
@@ -224,6 +226,8 @@ export class Runner {
     if (this.#hit) this.#miss ??= { by: 0, sentence: this.#hit.sentence };
     if (this.#miss) this.#state = "failed";
     else if (this.#undecided.length === 0) this.#state = "passed";
+    // Kept as it is now, because the scene plays on after the result.
+    if (this.#state !== "running") this.#judged = this.#watching.map((watcher) => watcher.judgedAt);
   }
 
   /** Has everything been lying still for a while, with nothing left that could move it? */

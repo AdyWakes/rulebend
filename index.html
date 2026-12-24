@@ -10,17 +10,22 @@
     <div id="app">
       <canvas id="scene"></canvas>
       <header>
-        <p id="number"></p>
+        <p><span id="number"></span> <span id="best"></span></p>
         <h1 id="goal">Loading …</h1>
       </header>
       <div id="result" role="status"></div>
       <div id="stage"></div>
       <section id="panel" aria-label="Controls">
         <div id="sliders"></div>
+        <div id="data"></div>
+        <div id="hint" role="status" hidden></div>
+        <p id="chance"></p>
         <div id="buttons">
           <button id="go" type="button" disabled>Go</button>
+          <button id="ask" type="button">Hint</button>
           <button id="next" type="button" hidden>Next mission</button>
         </div>
+        <div id="locked"></div>
       </section>
     </div>
     <script type="module" src="/src/main.ts"></script>

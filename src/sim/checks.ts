@@ -103,8 +103,8 @@ export interface Watcher {
   look(): Verdict | undefined;
   /** Decides now, because the run is over. The reason goes in front of the sentence. */
   finish(reason?: string): Verdict;
-  /** For `firstTouchInZone`: the touch that decided it, so that the picture can mark the place. */
-  readonly touchedAt?: Vec3 | undefined;
+  /** The place that was judged: the first touch, the point that came to rest, or the top of the climb. */
+  readonly judgedAt?: Vec3 | undefined;
 }
 
 /** Every check of a goal. Throws on a mission that can only be a mistake. */
@@ -154,11 +154,11 @@ export function watch(check: PassCheck, zones: Goal["zones"] = {}, world: SimWor
   switch (check.type) {
     case "firstTouchInZone": {
       const zone = zones[check.zone]!;
-      let touchedAt: Vec3 | undefined;
+      let judgedAt: Vec3 | undefined;
       return {
         ...common,
-        get touchedAt() {
-          return touchedAt;
+        get judgedAt() {
+          return judgedAt;
         },
         look() {
           const points = world
@@ -168,7 +168,7 @@ export function watch(check: PassCheck, zones: Goal["zones"] = {}, world: SimWor
           if (points.length === 0) return undefined;
           const misses = points.map((point) => ({ point, miss: missOf(zone, point, start) }));
           const { point, miss } = misses.reduce((a, b) => ((b.miss?.by ?? 0) > (a.miss?.by ?? 0) ? b : a));
-          touchedAt = [point.x, point.y, point.z];
+          judgedAt = [point.x, point.y, point.z];
           return miss ?? "passed";
         },
         finish: (reason) =>
@@ -185,6 +185,10 @@ export function watch(check: PassCheck, zones: Goal["zones"] = {}, world: SimWor
       let path: Pose[] = [];
       return {
         ...common,
+        get judgedAt(): Vec3 | undefined {
+          const { x, y, z } = point();
+          return isStill(body, 0.01) ? [x, y, z] : undefined;
+        },
         look() {
           if (!isStill(body, 0.01) || missOf(zone, point(), from)) path = [];
           else path.push(poseOf(body));
@@ -199,6 +203,7 @@ export function watch(check: PassCheck, zones: Goal["zones"] = {}, world: SimWor
       const { above, below } = check;
       let lowest = start.y;
       let top: number | undefined;
+      let judgedAt: Vec3 | undefined;
       const miss = (height: number): Miss | undefined =>
         height < above
           ? { by: above - height, sentence: `${metres(above - height)} too low` }
@@ -207,16 +212,23 @@ export function watch(check: PassCheck, zones: Goal["zones"] = {}, world: SimWor
             : undefined;
       return {
         ...common,
+        get judgedAt() {
+          return judgedAt;
+        },
         look() {
-          const { y } = body.translation();
+          const { x, y, z } = body.translation();
           if (top === undefined) {
             lowest = Math.min(lowest, y);
             // Something at rest can tremble a little. That is not a climb.
-            if (y > lowest + 0.01) top = y;
+            if (y > lowest + 0.01) {
+              top = y;
+              judgedAt = [x, y, z];
+            }
             return undefined;
           }
           if (y < top) return miss(top) ?? "passed";
           top = y;
+          judgedAt = [x, y, z];
           return undefined;
         },
         finish(reason) {
@@ -392,7 +404,7 @@ function because(reason: string | undefined, { by, sentence }: Miss): Miss {
   return { by, sentence: reason ? `${reason}, ${sentence}` : sentence };
 }
 
-function metres(length: number): string {
+export function metres(length: number): string {
   if (length >= 0.995) return `${length.toFixed(1)} m`;
   return length >= 0.01 ? `${Math.round(length * 100)} cm` : "less than 1 cm";
 }

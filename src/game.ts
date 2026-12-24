@@ -1,26 +1,40 @@
 import { MISSIONS } from "./missionOrder.ts";
+import { Progress, browserStore, starsFor } from "./progress.ts";
 import { Scene } from "./render/scene.ts";
 import type { GameMission } from "./sim/mission.ts";
 import { Runner, type RunState } from "./sim/runner.ts";
+import { outcomeOf } from "./sim/target.ts";
 import { loadPhysics } from "./sim/world.ts";
-import { Sliders, settingsText } from "./ui/sliders.ts";
+import { dataList, lockedList, row, targetText } from "./ui/data.ts";
+import { Sliders, element, settingsText, titled } from "./ui/sliders.ts";
 
-const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** Shown one after the other by the Hint button. The label says what the next press does. */
+const HINTS = ["Hint", "Show formula", "Hide hint"] as const;
 
 /** Connects the page, the physics and the picture. */
 export class Game {
-  readonly #page = element("app");
-  readonly #stage = element("stage");
-  readonly #result = element("result");
-  readonly #go = element<HTMLButtonElement>("go");
-  readonly #next = element<HTMLButtonElement>("next");
-  readonly #scene = new Scene(element<HTMLCanvasElement>("scene"));
-  readonly #sliders = new Sliders(element("sliders"), () => this.#sliderMoved());
+  readonly #page = byId("app");
+  readonly #stage = byId("stage");
+  readonly #result = byId("result");
+  readonly #go = byId<HTMLButtonElement>("go");
+  readonly #ask = byId<HTMLButtonElement>("ask");
+  readonly #next = byId<HTMLButtonElement>("next");
+  readonly #scene = new Scene(byId<HTMLCanvasElement>("scene"));
+  readonly #sliders = new Sliders(byId("sliders"), () => this.#sliderMoved());
+  readonly #progress = new Progress(browserStore());
   #index = 0;
   #runner!: Runner;
   /** What the page shows at the moment. */
   #shown: { state: RunState; hit: string | undefined } = { state: "ready", hit: undefined };
   #lastTry = "";
+  /** How often Go was pressed. It goes on after a win, or Reset and Go would earn 3 stars. */
+  #goes = 0;
+  /** Whether the mission was won since it was opened. */
+  #isWon = false;
+  /** How many hints are open: the idea, then the formula too. */
+  #hints = 0;
   #isDirty = true;
   #lastFrame = 0;
 
@@ -31,6 +45,10 @@ export class Game {
 
   private constructor() {
     this.#go.addEventListener("click", () => this.#goOrReset());
+    this.#ask.addEventListener("click", () => {
+      this.#hints = (this.#hints + 1) % HINTS.length;
+      this.#showHints();
+    });
     this.#next.addEventListener("click", () => {
       location.hash = MISSIONS[(this.#index + 1) % MISSIONS.length]!.id;
     });
@@ -40,7 +58,10 @@ export class Game {
       // A focused button answers to Space by itself.
       if (event.target instanceof HTMLButtonElement) return;
       event.preventDefault();
-      if (!event.repeat) this.#goOrReset();
+      if (event.repeat) return;
+      // Leaving the box is what takes over a typed value.
+      if (event.target instanceof HTMLInputElement && event.target.type === "text") event.target.blur();
+      this.#goOrReset();
     });
     const observer = new ResizeObserver(() => this.#resize());
     observer.observe(this.#stage);
@@ -59,30 +80,38 @@ export class Game {
   #open(): void {
     this.#index = Math.max(0, MISSIONS.findIndex(({ id }) => id === location.hash.slice(1)));
     const mission = this.#mission;
-    this.#sliders.show(mission.sliders);
+    this.#sliders.show(mission);
     this.#runner?.free();
     this.#runner = new Runner(mission, this.#sliders.settings);
     this.#scene.show(mission, this.#runner);
     this.#lastTry = "";
-    element("number").textContent = `Mission ${this.#index + 1} of ${MISSIONS.length}: ${mission.title}`;
-    element("goal").textContent = mission.goal;
+    this.#goes = this.#progress.goes(mission.id);
+    this.#isWon = false;
+    this.#hints = 0;
+    byId("number").textContent = `Mission ${this.#index + 1} of ${MISSIONS.length}: ${mission.title}`;
+    byId("goal").textContent = mission.goal;
+    byId("data").replaceChildren(...dataList(mission));
+    byId("locked").replaceChildren(...lockedList(mission));
     this.#next.textContent = this.#index + 1 < MISSIONS.length ? "Next mission" : "Back to mission 1";
     this.#page.dataset.mission = mission.id;
+    this.#showHints();
     this.#showState();
     this.#resize();
   }
 
   #goOrReset(): void {
-    if (this.#runner.state === "ready") this.#runner.start();
-    else this.#reset();
+    if (this.#runner.state === "ready") {
+      this.#goes++;
+      if (!this.#isWon) this.#progress.went(this.#mission.id, this.#goes);
+      this.#runner.start();
+    } else this.#reset();
     this.#showState();
   }
 
   #reset(): void {
     const { state } = this.#runner;
     if (state === "passed" || state === "failed") {
-      const how = state === "passed" ? "passed" : this.#howClose();
-      this.#lastTry = `Last try: ${settingsText(this.#sliders.settings, this.#mission.sliders)} – ${how}`;
+      this.#lastTry = `Last try: ${settingsText(this.#sliders.settings, this.#mission.sliders)} → ${outcomeOf(this.#mission, this.#runner).join(", ")}`;
     }
     this.#runner.reset();
     this.#scene.reset();
@@ -97,41 +126,61 @@ export class Game {
     this.#runner.setSettings(this.#sliders.settings);
   }
 
-  #hint(): string {
-    const { marks } = this.#mission.look;
-    if (!this.#scene.hasMark) return "Move the slider and try again.";
-    if (marks === "landing") return "The red cross is where it touched down.";
-    return "The red line is where the front stopped.";
-  }
-
-  /** The result in one line, such as "touched the wall, 2 cm too low". */
-  #howClose(): string {
-    const { miss, hit } = this.#runner;
-    const parts = [hit?.sentence, miss?.sentence].filter((text) => text !== undefined);
-    return [...new Set(parts)].map((text) => text[0]!.toLowerCase() + text.slice(1)).join(", ");
+  #showHints(): void {
+    const { idea, formula } = this.#mission.hint;
+    const hint = byId("hint");
+    hint.hidden = this.#hints === 0;
+    hint.replaceChildren(element("p", "idea", idea));
+    if (this.#hints > 1) {
+      hint.append(...formula.map((line) => element("p", "formula", line)), element("p", "", "Aim at the middle of the target."));
+    }
+    this.#ask.textContent = HINTS[this.#hints]!;
+    // The panel scrolls in a low window.
+    if (this.#hints > 0) hint.scrollIntoView({ block: "nearest" });
+    else byId("panel").scrollTop = 0;
   }
 
   #showState(): void {
     const { state, miss, hit } = this.#runner;
+    const { id, why } = this.#mission;
+    if (state === "passed" && this.#shown.state !== "passed") {
+      this.#isWon = true;
+      this.#progress.won(id, this.#goes);
+    }
     this.#shown = { state, hit: hit?.sentence };
     this.#page.dataset.state = state;
     this.#go.textContent = state === "ready" ? "Go" : "Reset";
-    this.#next.hidden = state !== "passed";
     this.#sliders.isLocked = state === "running";
-    const [title, text] = {
-      ready: ["", this.#lastTry],
-      running: ["", ""],
-      passed: ["Mission complete!", this.#mission.why],
-      failed: hit && miss?.sentence !== hit.sentence ? [hit.sentence, miss?.sentence ?? ""] : [miss?.sentence ?? "", this.#hint()],
-    }[state] as [string, string];
-    this.#result.replaceChildren(
-      ...([["strong", title], ["span", text]] as const).filter(([, words]) => words).map(([tag, words]) => {
-        const line = document.createElement(tag);
-        line.textContent = words;
-        return line;
-      }),
-    );
+    this.#next.hidden = state !== "passed";
+    this.#ask.hidden = state === "passed";
+
+    const best = this.#progress.best(id);
+    byId("best").replaceChildren(...(best ? ["· Best ", stars(best.stars)] : []));
+    const go = this.#goes + (state === "ready" || state === "failed" ? 1 : 0);
+    byId("chance").replaceChildren(...(state === "passed" ? [`Won on Go ${go}`] : [`Go ${go}: a win earns `, stars(starsFor(go))]));
+
+    if (state === "ready") this.#result.replaceChildren(element("span", "", this.#lastTry));
+    else if (state === "running") this.#result.replaceChildren();
+    else {
+      const title = element("strong", "", state === "passed" ? "Mission complete! " : (hit?.sentence ?? miss!.sentence));
+      if (state === "passed") title.append(stars(starsFor(this.#goes)));
+      this.#result.replaceChildren(title, this.#comparison(), element("span", "", state === "passed" ? why : this.#markText()));
+    }
     this.#isDirty = true;
+  }
+
+  /** Target, result and difference, side by side. */
+  #comparison(): HTMLElement {
+    const mission = this.#mission;
+    const [actual, difference] = outcomeOf(mission, this.#runner);
+    const list = element("dl");
+    list.append(row(titled("Target"), targetText(mission)), row(titled(mission.target.result), actual), row(titled("Difference"), difference));
+    return list;
+  }
+
+  #markText(): string {
+    if (!this.#scene.hasMark) return "";
+    return this.#mission.look.marks === "landing" ? "The red cross is where it touched down." : "The red line is where the front stopped.";
   }
 
   /** Tells the camera which part of the canvas the text and the sliders leave free. */
@@ -154,4 +203,12 @@ export class Game {
     }
     requestAnimationFrame((next) => this.#frame(next));
   }
+}
+
+/** Three stars, of which some are filled. Read out as a number. */
+function stars(count: number): HTMLElement {
+  const text = element("span", "stars", "★".repeat(count) + "☆".repeat(3 - count));
+  text.setAttribute("role", "img");
+  text.setAttribute("aria-label", `${count} of 3 stars`);
+  return text;
 }

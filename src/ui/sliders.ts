@@ -1,26 +1,28 @@
-import { PARAMS, PARAM_NAMES, defaultSettings, toValue, type ParamName, type Settings } from "../sim/params.ts";
+import { PARAMS, PARAM_NAMES, clampSteps, defaultSettings, toSteps, toValue, type ParamName, type Settings } from "../sim/params.ts";
 import type { GameMission } from "../sim/mission.ts";
 
-const LABELS: Readonly<Record<ParamName, { readonly name: string; readonly unit: string }>> = {
-  gravity: { name: "Gravity", unit: "m/s²" },
-  gravityAngle: { name: "Gravity angle", unit: "°" },
-  friction: { name: "Friction", unit: "" },
-  bounciness: { name: "Bounciness", unit: "" },
-  airDensity: { name: "Air density", unit: "kg/m³" },
-  wind: { name: "Wind", unit: "m/s" },
+/** The symbol is the letter that the formulas use. */
+export const LABELS: Readonly<Record<ParamName, { readonly name: string; readonly symbol: string; readonly unit: string }>> = {
+  gravity: { name: "Gravity", symbol: "g", unit: "m/s²" },
+  gravityAngle: { name: "Gravity angle", symbol: "α", unit: "°" },
+  friction: { name: "Friction", symbol: "μ", unit: "" },
+  bounciness: { name: "Bounciness", symbol: "e", unit: "" },
+  airDensity: { name: "Air density", symbol: "ρ", unit: "kg/m³" },
+  wind: { name: "Wind", symbol: "w", unit: "m/s" },
 };
 
-/** Always with the same number of decimals, so that the text does not jump while it changes. */
-export function valueText(name: ParamName, steps: number): string {
-  const decimals = Math.ceil(Math.log10(PARAMS[name].stepsPerUnit));
-  const { unit } = LABELS[name];
-  return `${toValue(name, steps).toFixed(decimals)}${unit && unit !== "°" ? " " : ""}${unit}`;
-}
+const withUnit = (number: string, unit: string) => `${number}${unit && unit !== "°" ? " " : ""}${unit}`;
 
-/** The sliders that the player has moved, such as "Gravity 6.5 m/s²". */
+/** Always with the same number of decimals, so that the text does not jump while it changes. */
+const numberText = (name: ParamName, steps: number) => toValue(name, steps).toFixed(Math.ceil(Math.log10(PARAMS[name].stepsPerUnit)));
+
+export const valueText = (name: ParamName, steps: number) => withUnit(numberText(name, steps), LABELS[name].unit);
+
+const unlockedOf = (sliders: GameMission["sliders"]) => PARAM_NAMES.filter((name) => sliders[name]?.unlocked);
+
+/** The sliders that the player can move, such as "Gravity 6.5 m/s²". */
 export function settingsText(settings: Settings, sliders: GameMission["sliders"]): string {
-  const unlocked = PARAM_NAMES.filter((name) => sliders[name]?.unlocked);
-  return unlocked.map((name) => `${LABELS[name].name} ${valueText(name, settings[name])}`).join(", ");
+  return unlockedOf(sliders).map((name) => `${LABELS[name].name} ${valueText(name, settings[name])}`).join(", ");
 }
 
 /** The sliders of one mission. They count in whole steps, exactly like the physics. */
@@ -40,11 +42,10 @@ export class Sliders {
   }
 
   /** Every slider back at its default, and only those of the mission can move. */
-  show(sliders: GameMission["sliders"]): void {
+  show({ sliders }: GameMission): void {
     this.#settings = defaultSettings();
-    const unlocked = PARAM_NAMES.filter((name) => sliders[name]?.unlocked);
     this.#inputs = [];
-    this.#place.replaceChildren(...unlocked.map((name) => this.#slider(name)), lockedList(PARAM_NAMES.filter((name) => !unlocked.includes(name))));
+    this.#place.replaceChildren(...unlockedOf(sliders).map((name) => this.#slider(name)));
   }
 
   /** The sliders rest during a run. A disabled slider would lose the keyboard focus. */
@@ -60,46 +61,69 @@ export class Sliders {
     }
   }
 
+  /** To drag, or to type the exact value. Both always show the same. */
   #slider(name: ParamName): HTMLElement {
     const { min, max } = PARAMS[name];
-    const label = document.createElement("label");
-    label.className = "slider";
-    const title = document.createElement("span");
-    title.textContent = LABELS[name].name;
-    const value = document.createElement("output");
-    const input = document.createElement("input");
-    Object.assign(input, { type: "range", min: `${min}`, max: `${max}`, step: "1", value: `${this.#settings[name]}` });
-    input.setAttribute("aria-label", LABELS[name].name);
-    const showValue = () => {
-      value.textContent = valueText(name, this.#settings[name]);
-      input.setAttribute("aria-valuetext", value.textContent);
-      input.style.setProperty("--filled", `${(100 * (this.#settings[name] - min)) / (max - min)}%`);
+    const { name: title, symbol, unit } = LABELS[name];
+
+    const range = document.createElement("input");
+    Object.assign(range, { type: "range", min: `${min}`, max: `${max}`, step: "1" });
+    range.setAttribute("aria-label", title);
+
+    const box = document.createElement("input");
+    // Not type="number": it hides what it cannot read, and in some countries refuses the point.
+    Object.assign(box, { type: "text", autocomplete: "off", enterKeyHint: "done" });
+    box.inputMode = min < 0 ? "text" : "decimal"; // the number pad of a phone may have no minus
+    box.setAttribute("aria-label", `${title}, exact value${unit && ` in ${unit}`}`);
+
+    const show = () => {
+      const steps = this.#settings[name];
+      range.value = `${steps}`;
+      range.setAttribute("aria-valuetext", valueText(name, steps));
+      range.style.setProperty("--filled", `${(100 * (steps - min)) / (max - min)}%`);
+      box.value = numberText(name, steps);
     };
-    input.addEventListener("input", () => {
-      this.#settings = { ...this.#settings, [name]: Number(input.value) };
-      showValue();
-      this.#onChange(this.#settings);
+    const set = (steps: number) => {
+      const changed = steps !== this.#settings[name];
+      this.#settings = { ...this.#settings, [name]: steps };
+      show();
+      if (changed) this.#onChange(this.#settings);
+    };
+    range.addEventListener("input", () => set(clampSteps(name, Number(range.value))));
+    box.addEventListener("focus", () => box.select());
+    // "change" comes with Enter, and with a click anywhere else, so also just before Go.
+    box.addEventListener("change", () => {
+      const typed = box.value.trim().replace(",", ".");
+      const value = typed === "" ? NaN : Number(typed);
+      if (Number.isNaN(value)) show();
+      else set(toSteps(name, value));
     });
-    showValue();
-    label.append(title, value, input);
-    this.#inputs.push(input);
-    return label;
+    show();
+    this.#inputs.push(range, box);
+
+    const slider = element("div", "slider");
+    const exact = element("span", "exact");
+    exact.append(box, unit);
+    slider.append(
+      titled(title, symbol),
+      exact,
+      range,
+      element("small", "", `${numberText(name, min)} to ${valueText(name, max)}, in steps of ${1 / PARAMS[name].stepsPerUnit}`),
+    );
+    return slider;
   }
 }
 
-/** What the player cannot change here, and what it is set to. */
-function lockedList(names: readonly ParamName[]): HTMLElement {
-  const list = document.createElement("dl");
-  list.className = "locked";
-  list.setAttribute("aria-label", "Locked in this mission");
-  for (const name of names) {
-    const row = document.createElement("div");
-    const term = document.createElement("dt");
-    term.textContent = LABELS[name].name;
-    const value = document.createElement("dd");
-    value.textContent = valueText(name, PARAMS[name].default);
-    row.append(term, value);
-    list.append(row);
-  }
-  return list;
+/** A name and, in italics, the letter that stands for it in the formula. */
+export function titled(name: string, symbol?: string): HTMLElement {
+  const title = element("span", "title", name);
+  if (symbol) title.append(" ", element("i", "", symbol));
+  return title;
+}
+
+export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
+  const made = document.createElement(tag);
+  if (className) made.className = className;
+  made.textContent = text;
+  return made;
 }

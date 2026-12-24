@@ -1,13 +1,15 @@
 import * as THREE from "three";
 import { carIds } from "../sim/car.ts";
-import type { GameMission, Look, Paint } from "../sim/mission.ts";
+import type { GameMission, Paint, Target } from "../sim/mission.ts";
 import type { Recording, Runner } from "../sim/runner.ts";
-import { FIXED_STEP, stepsIn } from "../sim/step.ts";
+import { stepsIn } from "../sim/step.ts";
 import type { MissionObject, Vec3 } from "../sim/world.ts";
 import { carBody, carWheel } from "./car.ts";
 import { COLORS } from "./colors.ts";
 import { frame, type Area, type Box } from "./framing.ts";
+import { targetRange } from "../sim/target.ts";
 import { PathLine } from "./path.ts";
+import { RulerLine, declutter } from "./ruler.ts";
 
 type Solid = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 
@@ -81,7 +83,10 @@ export class Scene {
     const tilt = THREE.MathUtils.degToRad(12 + 16 * (1 - fits) ** 2);
     this.#camera.position.set(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt));
     this.#camera.lookAt(0, 0, 0);
-    frame(this.#camera, this.#stage.box, this.#free, { width: this.#canvas.clientWidth, height: this.#canvas.clientHeight });
+    const { clientWidth, clientHeight } = this.#canvas;
+    frame(this.#camera, this.#stage.box, this.#free, { width: clientWidth, height: clientHeight });
+    this.#camera.updateMatrixWorld();
+    this.#stage.resizeRulers(this.#camera, clientWidth, clientHeight);
   }
 }
 
@@ -90,7 +95,9 @@ class Stage {
   readonly scene = new THREE.Scene();
   readonly #runner: Runner;
   readonly #solids = new Map<string, Solid>();
-  readonly #marks: Look["marks"];
+  readonly #rulers: readonly RulerLine[];
+  readonly #target: Target;
+  readonly #ends: readonly [number, number];
   /** In the order of the recording. */
   readonly #moving: { readonly object: THREE.Object3D; readonly offset: number }[] = [];
   readonly #goal: THREE.MeshStandardMaterial;
@@ -111,11 +118,13 @@ class Stage {
 
   constructor(mission: GameMission, runner: Runner) {
     this.#runner = runner;
-    this.#marks = mission.look.marks;
+    this.#target = mission.target;
+    const { from, to } = targetRange(mission);
+    this.#ends = [from, to];
     const { look } = mission;
     const { scene } = this;
     scene.background = new THREE.Color(COLORS.sky);
-    this.#view = { ...look.view, z: [-2, 2] };
+    this.#view = { ...look.view, z: [-2, Math.max(2, ...look.rulers.map(({ at }) => at[1]))] };
 
     for (const object of mission.objects) this.#add(object, look.seeThrough?.includes(object.id) ?? false);
     for (const [id, edge] of Object.entries(look.stripes ?? {})) this.#addStripe(mission.objects.find((one) => one.id === id)!, edge);
@@ -126,6 +135,9 @@ class Stage {
     if (look.marks) scene.add((this.#mark = look.marks === "landing" ? cross() : stopLine()));
 
     const size = look.view.x[1] - look.view.x[0];
+    this.#rulers = look.rulers.map((ruler) => new RulerLine(ruler, size));
+    scene.add(...this.#rulers.map(({ group }) => group));
+
     this.#now = new PathLine(COLORS.path, 3, 0.9, size / 250);
     this.#last = new PathLine(COLORS.path, 2.5, 0.35, size / 250);
     scene.add(this.#last.line, this.#now.line);
@@ -147,6 +159,14 @@ class Stage {
     if (!this.#furthest) return this.#view;
     const [px, py] = this.#furthest;
     return { x: [Math.min(x[0], px), Math.max(x[1], px)], y: [y[0], Math.max(y[1], py)], z };
+  }
+
+  resizeRulers(camera: THREE.PerspectiveCamera, width: number, height: number): void {
+    for (const ruler of this.#rulers) ruler.resize(2 / (height * camera.projectionMatrix.elements[5]!));
+    // The ends of the target matter most, so they keep their numbers.
+    const isEnd = ({ userData }: THREE.Sprite) => userData.value === this.#ends[0] || userData.value === this.#ends[1];
+    const labels = this.#rulers.flatMap((ruler) => ruler.labels);
+    declutter([...labels.filter(isEnd), ...labels.filter((label) => !isEnd(label))], camera, width, height);
   }
 
   /** Returns whether the camera has to move. */
@@ -205,6 +225,7 @@ class Stage {
   }
 
   dispose(): void {
+    for (const ruler of this.#rulers) ruler.dispose();
     this.#now.dispose();
     this.#last.dispose();
     this.scene.traverse((object) => {
@@ -242,12 +263,7 @@ class Stage {
 
   /** The place that was judged, unless the object never landed or never stopped. */
   get markedPlace(): Vec3 | undefined {
-    const { touchedAt, recording } = this.#runner;
-    if (this.#marks === "landing") return touchedAt;
-    if (this.#marks !== "stop" || recording.steps === 0) return undefined;
-    const before = this.#pointAt(recording, recording.steps - 1).x;
-    const { x } = this.#pointAt(recording, recording.steps);
-    return Math.abs(x - before) < 0.02 * FIXED_STEP ? [x, 0, 0] : undefined; // slower than 2 cm/s
+    return this.#mark && this.#runner.judgedAt(this.#target.check);
   }
 
   #setMark(passed: boolean): void {
@@ -255,7 +271,8 @@ class Stage {
     const place = this.markedPlace;
     this.#mark.visible = place !== undefined;
     if (!place) return;
-    this.#mark.position.set(place[0], place[1] + 0.03, 0);
+    // The front that stopped is above the ground, but its mark belongs on it.
+    this.#mark.position.set(place[0], (this.#target.check === "restsInZone" ? 0 : place[1]) + 0.03, 0);
     this.#mark.material.color.set(passed ? COLORS.dark : COLORS.danger);
   }
 
@@ -264,7 +281,9 @@ class Stage {
     const numbers = recording.at(step);
     const { offset, at } = this.#followed;
     TURN.fromArray(numbers, offset + 3);
-    return POINT.copy(at).applyQuaternion(TURN).add(OTHER.fromArray(numbers, offset));
+    const point = POINT.copy(at).applyQuaternion(TURN).add(OTHER.fromArray(numbers, offset));
+    point[this.#target.axis] += this.#target.shift ?? 0; // so that it can be read off the ruler
+    return point;
   }
 
   #addToPath(recording: Recording, step: number): void {

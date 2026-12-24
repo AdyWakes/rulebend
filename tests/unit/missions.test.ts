@@ -6,9 +6,10 @@ import onTheLine from "../../src/missions/on-the-line.ts";
 import overTheWall from "../../src/missions/over-the-wall.ts";
 import { checksOf, watch, type Verdict } from "../../src/sim/checks.ts";
 import type { GameMission } from "../../src/sim/mission.ts";
-import type { ParamName, Settings } from "../../src/sim/params.ts";
+import { PARAMS, toSteps, type ParamName, type Settings } from "../../src/sim/params.ts";
 import { Runner } from "../../src/sim/runner.ts";
 import { loadPhysics } from "../../src/sim/world.ts";
+import { outcomeOf, targetRange } from "../../src/sim/target.ts";
 import { settingsOf, track } from "./simHelpers.ts";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -71,11 +72,11 @@ const missions: Expected[] = [
     mission: overTheWall,
     slider: "bounciness",
     step: 0.01,
-    atDefault: "2.7 m too low",
-    wins: [0.81, 0.89],
-    below: "2 cm too low",
-    above: "5 cm too high",
-    bonus: [0.83, 0.85],
+    atDefault: "2.8 m too low",
+    wins: [0.8, 0.87],
+    below: "3 cm too low",
+    above: "Less than 1 cm too high",
+    bonus: [0.81, 0.83],
   },
 ];
 
@@ -119,27 +120,100 @@ describe("over-the-wall: a miss never looks like a win", () => {
   const all = Array.from({ length: 96 }, (_, i) => i / 100);
 
   it("every losing setting touches the wall or the lamp, and says which", () => {
-    for (const bounciness of all.filter((value) => value < 0.81 || value > 0.89)) {
+    for (const bounciness of all.filter((value) => value < 0.8 || value > 0.87)) {
       const { runner } = follow(bounciness);
-      expect([bounciness, runner.state, runner.hit?.sentence]).toEqual([bounciness, "failed", bounciness < 0.81 ? "Touched the wall" : "Touched the lamp"]);
+      expect([bounciness, runner.state, runner.hit?.sentence]).toEqual([bounciness, "failed", bounciness < 0.8 ? "Touched the wall" : "Touched the lamp"]);
+      // The lamp can stop a ball inside the target. "35 cm from the middle" would sound like a win.
+      expect(outcomeOf(overTheWall, runner)[1]).not.toContain("middle");
     }
   });
 
   it("no winning setting is reported as a touch", () => {
-    for (const bounciness of all.filter((value) => value >= 0.81 && value <= 0.89)) {
+    for (const bounciness of all.filter((value) => value >= 0.8 && value <= 0.87)) {
       const { runner } = follow(bounciness);
       expect([bounciness, runner.state, runner.hit]).toEqual([bounciness, "passed", undefined]);
     }
   });
 
-  it.each([0.83, 0.84, 0.85])("a ball that lands in the bucket stays in it, bounciness %d", (bounciness) => {
+  it.each([0.81, 0.82, 0.83])("a ball that lands in the bucket stays in it, bounciness %d", (bounciness) => {
     const { path } = follow(bounciness);
-    const [left, right, rim] = [3.36, 3.96, 1.8];
+    const [left, right, rim] = [2, 2.5, 1.65];
     const entered = path.findIndex(({ x, y }) => x > left && x < right && y < rim);
     expect(entered).toBeGreaterThan(0);
     for (const { x, y } of path.slice(entered)) {
       expect(x > left && x < right && y < rim).toBe(true);
     }
+  });
+});
+
+/** The value behind a letter, taken from what the data panel shows and from nowhere else. */
+const shown = (mission: GameMission, symbol: string): number => {
+  const datum = mission.data.find((one) => one.symbol === symbol);
+  if (!datum) throw new Error(`"${mission.id}" does not show ${symbol}`);
+  return "slider" in datum ? PARAMS[datum.slider].default / PARAMS[datum.slider].stepsPerUnit : datum.value;
+};
+const sin = (degrees: number) => Math.sin((degrees * Math.PI) / 180);
+
+/** The formula in the hint of every mission, for a result of `aim`. A new mission has to add its own. */
+const formulas: Record<string, (value: (symbol: string) => number, aim: number) => number> = {
+  "long-jump": (value, d) => (value("v₀") ** 2 * sin(2 * value("θ"))) / (d + 2 * value("h") * sin(2 * value("θ"))),
+  "on-the-line": (value, d) => value("v") ** 2 / (2 * value("g") * d),
+  "over-the-wall": (value, h2) => Math.sqrt(h2 / value("h₁")),
+};
+
+describe.each([...MISSIONS])("$id can be calculated", (mission) => {
+  const slider = Object.entries(mission.sliders).find(([, { unlocked }]) => unlocked)![0] as ParamName;
+  const { from, to, middle } = targetRange(mission);
+
+  it("the textbook formula, with the data shown and aimed at the middle of the target, wins", () => {
+    const formula = formulas[mission.id];
+    if (!formula) throw new Error(`"${mission.id}" needs its formula in this test`);
+    const exact = formula((symbol) => shown(mission, symbol), middle);
+    const steps = toSteps(slider, exact);
+    const runner = track(new Runner(mission, { ...settingsOf({}), [slider]: steps }));
+    runner.start();
+    while (runner.state === "running") runner.step();
+    console.log(`${mission.id}: formula ${exact.toFixed(3)}, slider ${steps / PARAMS[slider].stepsPerUnit}, ${runner.state}, ${outcomeOf(mission, runner).join(", ")}`);
+    expect(runner.state).toBe("passed");
+  });
+
+  it("shows a value for every letter of the formula, and never the answer", () => {
+    expect(mission.hint.formula.length).toBeGreaterThan(0);
+    const texts = [mission.goal, mission.note, mission.hint.idea, ...mission.hint.formula, ...mission.data.map((datum) => ("slider" in datum ? "" : `${datum.label} ${datum.value}`))];
+    const { wins } = missions.find((one) => one.mission.id === mission.id)!;
+    const numbers = texts.flatMap((text) => text.match(/\d+(\.\d+)?/g) ?? []).map(Number);
+    expect(numbers.filter((number) => number >= wins[0] && number <= wins[1])).toEqual([]);
+    expect(mission.data.some((datum) => "slider" in datum && datum.slider === slider)).toBe(false);
+  });
+
+  it("has a ruler that covers the target", () => {
+    expect(mission.look.rulers.some((ruler) => ruler.axis === mission.target.axis && ruler.from <= 0 && ruler.to >= to && from >= 0)).toBe(true);
+  });
+});
+
+describe("the data agrees with the objects", () => {
+  it("long-jump: speed, angle and height", () => {
+    const car = longJump.objects.find(({ id }) => id === "car")!;
+    expect("launchSpeed" in car && car.launchSpeed).toBe(shown(longJump, "v₀"));
+    const slopes = longJump.objects.flatMap((object) =>
+      object.type === "track" ? object.profile.slice(1).map(([x, y], i) => (Math.atan2(y - object.profile[i]![1], x - object.profile[i]![0]) * 180) / Math.PI) : [],
+    );
+    expect(Math.max(...slopes)).toBeCloseTo(shown(longJump, "θ"), 1);
+    const heights = longJump.objects.flatMap((object) => (object.type === "track" ? object.profile.map(([, y]) => y + object.position[1]) : []));
+    expect(Math.max(...heights)).toBeCloseTo(shown(longJump, "h"), 3);
+  });
+
+  it("over-the-wall: the ball really falls the drop height, and heights start where it bounces", () => {
+    const runner = track(new Runner(overTheWall, settingsOf({ bounciness: 0.82 })));
+    const bottom = () => runner.world.bodies.get("ball")!.translation().y - 0.15;
+    expect(bottom()).toBeCloseTo(shown(overTheWall, "h₁"), 5);
+    runner.start();
+    let lowest = Infinity;
+    for (let i = 0; i < 300; i++) {
+      runner.step();
+      lowest = Math.min(lowest, bottom());
+    }
+    expect(Math.abs(lowest)).toBeLessThan(0.05);
   });
 });
 

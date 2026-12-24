@@ -26,7 +26,7 @@ body {
   position: fixed;
   inset: 0;
   display: grid;
-  grid-template: "header panel" auto "result panel" 7.5rem "stage panel" minmax(0, 1fr) / minmax(0, 1fr) 19rem;
+  grid-template: "header panel" auto "result panel" 9.75rem "stage panel" minmax(0, 1fr) / minmax(0, 1fr) 20rem;
   gap: 0 1rem;
   padding: 1.25rem;
 }
@@ -50,10 +50,36 @@ header {
   text-align: center;
 }
 
-#number {
+header p {
   margin: 0;
   font-size: 0.9rem;
   color: var(--soft);
+}
+
+h2 {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--soft);
+}
+
+dl,
+dd {
+  margin: 0;
+}
+
+i {
+  font-family: Cambria, Georgia, serif;
+  font-size: 1.08em;
+}
+
+.stars {
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  color: #8a5a00;
+}
+
+#result .stars {
+  color: #ffd84d;
 }
 
 #goal {
@@ -97,6 +123,23 @@ header {
   content: "✓ ";
 }
 
+/* Target, result and difference, side by side. */
+#result dl {
+  display: flex;
+  gap: 0 1.6rem;
+  margin: 0.3rem 0 0.25rem;
+}
+
+#result dt {
+  font-size: 0.8rem;
+  opacity: 0.9;
+}
+
+#result dd {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 #stage {
   grid-area: stage;
   pointer-events: none;
@@ -106,27 +149,140 @@ header {
   grid-area: panel;
   /* It grows downwards only, so no button ever moves under the pointer. */
   align-self: start;
-  margin-top: min(22vh, 13rem);
+  box-sizing: border-box;
+  --above: min(6vh, 6rem);
+  max-height: calc(100% - var(--above));
+  overflow-y: auto;
+  margin-top: var(--above);
   display: grid;
-  gap: 1.1rem;
-  padding: 1.1rem;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
   border-radius: 0.8rem;
   background: var(--paper);
+}
+
+#hint {
+  order: 1;
+}
+
+#locked {
+  order: 2;
+}
+
+#data,
+#locked {
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+
+#data dl > div,
+#locked dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+#data dd {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#data .target {
+  margin: 0.25rem -0.4rem 0;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.3rem;
+  background: #fbe6a6;
+}
+
+#data p {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  line-height: 1.3;
+  color: var(--soft);
+}
+
+#locked {
+  font-size: 0.85rem;
+  color: var(--soft);
+}
+
+#hint {
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.5rem;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  background: #e4edf7;
+}
+
+/* An open hint needs the room. */
+#hint:not([hidden]) ~ #locked {
+  display: none;
+}
+
+#hint p {
+  margin: 0;
+}
+
+#hint p + p {
+  margin-top: 0.4rem;
+}
+
+#hint .formula {
+  font-family: Cambria, Georgia, serif;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+#chance {
+  margin: 0 0 -0.4rem;
+  font-size: 0.9rem;
+  text-align: center;
+  color: var(--soft);
 }
 
 .slider {
   display: grid;
   grid-template-columns: 1fr auto;
-  align-items: baseline;
+  align-items: center;
+}
+
+.title {
+  white-space: nowrap;
+}
+
+.slider .title {
   font-weight: 600;
 }
 
-.slider output {
-  font-size: 1.25rem;
-  font-variant-numeric: tabular-nums;
+.exact {
+  font-size: 1.15rem;
+  font-weight: 600;
 }
 
-.slider input {
+.exact input {
+  box-sizing: border-box;
+  width: 4.6rem;
+  height: 2.75rem;
+  margin-right: 0.35rem;
+  padding: 0 0.5rem;
+  border: 2px solid #8a9298;
+  border-radius: 0.4rem;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: inherit;
+  background: #fff;
+}
+
+.slider small {
+  grid-column: 1 / -1;
+  margin-top: -0.4rem;
+  font-size: 0.8rem;
+  color: var(--soft);
+}
+
+.slider input[type="range"] {
   grid-column: 1 / -1;
   width: 100%;
   height: 2.75rem;
@@ -171,7 +327,7 @@ header {
 }
 
 /* The ring goes around the knob, or it would cover the text above. */
-.slider input:focus-visible {
+.slider input[type="range"]:focus-visible {
   outline: none;
 }
 
@@ -190,31 +346,14 @@ header {
   cursor: default;
 }
 
-.locked {
-  margin: 0.6rem 0 0;
-  padding-top: 0.6rem;
-  border-top: 1px solid var(--line);
-  font-size: 0.85rem;
-  color: var(--soft);
-}
-
-.locked::before {
-  content: "Locked in this mission";
-  font-weight: 600;
-}
-
-.locked div {
-  display: flex;
-  justify-content: space-between;
-}
-
-.locked dd {
-  margin: 0;
-}
-
 #buttons {
   display: grid;
+  grid-template-columns: 1fr auto;
   gap: 0.6rem;
+}
+
+#next {
+  grid-column: 1 / -1;
 }
 
 button {
@@ -238,7 +377,16 @@ button:disabled {
   background: var(--passed);
 }
 
+#ask {
+  padding: 0 1rem;
+  font-size: 1rem;
+  color: var(--ink);
+  background: #fff;
+  box-shadow: inset 0 0 0 2px #8a9298;
+}
+
 [data-state="passed"] #go {
+  grid-column: 1 / -1;
   color: var(--ink);
   background: none;
   box-shadow: inset 0 0 0 2px var(--line);
@@ -265,56 +413,158 @@ button:disabled {
   }
 }
 
-/* Low windows, such as a phone on its side. */
-@media (max-height: 640px) {
+/* Laptops with little height: room for the hint. */
+@media (max-height: 800px) {
   #app {
-    grid-template-rows: auto 6rem minmax(0, 1fr);
-    padding: 0.75rem;
+    padding: 0.75rem 1.25rem;
   }
 
   #panel {
-    margin-top: 0;
+    --above: 0px;
+    gap: 0.6rem;
+    padding: 0.7rem 1rem;
   }
 
-  .locked {
+  #hint:has(.formula) .idea {
     display: none;
   }
 }
 
-/* Phones: the controls in one strip at the bottom. */
-@media (max-width: 760px) {
-  #app {
-    grid-template: "header" auto "result" 8.5rem "stage" minmax(0, 1fr) "panel" auto / minmax(0, 1fr);
-    padding: 0.75rem;
-  }
-
+/* Phones, upright or on their side: Go always stays in reach, and the data takes few lines. */
+@media (max-width: 760px), (max-height: 500px) {
   #panel {
-    margin-top: 0;
-    gap: 0.5rem;
-    padding: 0.7rem 0.9rem 0.9rem;
+    --above: 0px;
+    gap: 0.45rem;
+    padding: 0.5rem 0.8rem 0;
   }
 
-  #result strong {
-    font-size: 1.35rem;
+  #hint {
+    order: 0;
+    scroll-margin-bottom: 4.5rem; /* the buttons stand in front of it */
+    padding: 0.45rem 0.7rem;
+    font-size: 0.9rem;
   }
 
-  #result span {
-    font-size: 0.95rem;
+  #hint .formula {
+    font-size: 1rem;
   }
 
-  .locked {
+  #hint:has(.formula) .idea,
+  .slider small,
+  #data h2,
+  #locked {
     display: none;
   }
 
   #buttons {
-    grid-auto-flow: column;
-    grid-template-columns: 1fr;
-    grid-auto-columns: auto;
+    position: sticky;
+    bottom: 0;
+    padding: 0.2rem 0 0.7rem;
+    background: #fff;
+  }
+
+  #data {
+    padding-top: 0.4rem;
+    font-size: 0.85rem;
+  }
+
+  #data dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+  }
+
+  #data dl > div {
+    gap: 0.35rem;
+  }
+
+  #data .target {
+    flex: 1 1 100%;
+  }
+
+  #data p {
+    margin-top: 0.15rem;
+    font-size: 0.8rem;
+  }
+
+  #chance {
+    margin-bottom: -0.2rem;
   }
 
   button {
+    min-height: 3.1rem;
     padding: 0 0.9rem;
     font-size: 1.1rem;
     white-space: nowrap;
+  }
+}
+
+/* A phone on its side. */
+@media (max-height: 500px) and (min-width: 761px) {
+  #app {
+    grid-template-rows: auto 7rem minmax(0, 1fr);
+    padding: 0.6rem 0.75rem;
+  }
+
+  #result strong {
+    font-size: 1.2rem;
+  }
+
+  #result {
+    margin-top: 0.2rem;
+    line-height: 1.25;
+  }
+}
+
+/* An upright phone: the controls in one strip at the bottom. */
+@media (max-width: 760px) {
+  #app {
+    grid-template: "header" auto "result" 9.5rem "stage" minmax(0, 1fr) "panel" auto / minmax(0, 1fr);
+    padding: 0.6rem;
+  }
+
+  #app[data-state="ready"] {
+    grid-template-rows: auto 3rem minmax(0, 1fr) auto;
+  }
+
+  #panel {
+    max-height: 62vh;
+  }
+
+  /* While it plays, the scene gets the room. The card has the target. */
+  #app:not([data-state="ready"]) :is(#data, #chance) {
+    display: none;
+  }
+
+  #result {
+    margin-top: 0.4rem;
+  }
+
+  #result strong {
+    font-size: 1.25rem;
+  }
+
+  #result span:not(.stars) {
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
+
+  #result dl {
+    gap: 0 1rem;
+    line-height: 1.25;
+  }
+
+  /* The difference is the longest, and may take two lines. */
+  #result dl > div:last-child dd {
+    white-space: normal;
+  }
+
+  [data-state="passed"] #buttons {
+    grid-template-columns: 1fr 1.4fr;
+  }
+
+  [data-state="passed"] #go,
+  #next {
+    grid-column: auto;
   }
 }

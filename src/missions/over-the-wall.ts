@@ -1,33 +1,37 @@
 import type { GameMission } from "../sim/mission.ts";
 
-/** x = 0 is the middle of the plate. All heights are above the ground. */
+const [DROP, WALL, LAMP, RADIUS] = [5, 3, 4, 0.15];
+/** The ground is a little lower than the plate, so that the heights above the plate are round numbers. */
+const GROUND = -0.15;
+const WALL_X = 1.3;
+
+/** x = 0 is the middle of the plate, and y = 0 is where the bottom of the ball bounces. */
 export default {
   id: "over-the-wall",
   title: "Over the Wall",
   goal: "Bounce the ball between the wall and the lamp without touching either",
   objects: [
-    { id: "floor", type: "box", position: [0, -0.5, 0], size: [60, 1, 24] },
-    // Tilted by 10 degrees, so the ball bounces towards the wall.
-    { id: "plate", type: "box", position: [0, 0.13, 0], rotation: [0, 0, -0.08715574274765817, 0.9961946980917455], size: [1.2, 0.05, 1.2] },
+    { id: "floor", type: "box", position: [0, GROUND - 0.5, 0], size: [60, 1, 24] },
+    // Tilted by 6 degrees, so the ball bounces towards the wall. At 10 degrees so much of the speed went
+    // sideways that h₂ = e² h₁ gave a losing answer. The height lets the ball fall exactly DROP.
+    { id: "plate", type: "box", position: [0, -0.02596394, 0], rotation: [0, 0, -0.05233595624294383, 0.9986295347545738], size: [1.2, 0.05, 1.2] },
     // Just past the top of the lowest good bounce, so a ball that is too low says so before it hits.
-    { id: "wall", type: "box", position: [2.15, 1.5, 0], size: [0.1, 3, 3] },
-    // 5 cm above the 4 m that count, so the ball fails before it can hit the lamp.
-    { id: "lamp", type: "box", position: [2.15, 4.15, 0], size: [0.4, 0.2, 0.4] },
+    { id: "wall", type: "box", position: [WALL_X, (WALL + GROUND) / 2, 0], size: [0.1, WALL - GROUND, 3] },
+    { id: "lamp", type: "box", position: [WALL_X, LAMP + 0.1, 0], size: [0.4, 0.2, 0.4] },
     // It only holds the lamp. No ball gets there.
-    { id: "lamp-arm", type: "box", position: [2.15, 4.3, -0.9], size: [0.08, 0.1, 2] },
-    { id: "lamp-post", type: "box", position: [2.15, 2.175, -1.85], size: [0.1, 4.35, 0.1] },
+    { id: "lamp-arm", type: "box", position: [WALL_X, LAMP + 0.25, -0.9], size: [0.08, 0.1, 2] },
+    { id: "lamp-post", type: "box", position: [WALL_X, (LAMP + 0.3 + GROUND) / 2, -1.85], size: [0.1, LAMP + 0.3 - GROUND, 0.1] },
     // So deep that a ball which lands in it stays in it, although it bounces back to half its height.
-    { id: "bucket-left", type: "box", position: [3.34, 0.9, 0], size: [0.04, 1.8, 0.68] },
-    { id: "bucket-right", type: "box", position: [3.98, 0.9, 0], size: [0.04, 1.8, 0.68] },
-    { id: "bucket-back", type: "box", position: [3.66, 0.9, -0.32], size: [0.6, 1.8, 0.04] },
-    { id: "bucket-front", type: "box", position: [3.66, 0.9, 0.32], size: [0.6, 1.8, 0.04] },
-    // Falls 5 m until it touches the plate.
-    { id: "ball", type: "ball", position: [0, 5.31, 0], radius: 0.15, mass: 5 },
+    { id: "bucket-left", type: "box", position: [1.98, GROUND + 0.9, 0], size: [0.04, 1.8, 0.68] },
+    { id: "bucket-right", type: "box", position: [2.52, GROUND + 0.9, 0], size: [0.04, 1.8, 0.68] },
+    { id: "bucket-back", type: "box", position: [2.25, GROUND + 0.9, -0.32], size: [0.5, 1.8, 0.04] },
+    { id: "bucket-front", type: "box", position: [2.25, GROUND + 0.9, 0.32], size: [0.5, 1.8, 0.04] },
+    { id: "ball", type: "ball", position: [0, DROP + RADIUS, 0], radius: RADIUS, mass: 5 },
   ],
-  zones: { behind: { x: [2.2, 7] }, bucket: { x: [3.35, 3.97], y: [-0.1, 1.75] } },
+  zones: { behind: { x: [WALL_X + 0.05, 7] }, bucket: { x: [1.99, 2.51], y: [GROUND - 0.1, 1.6] } },
   pass: [
-    // The centre of the ball: its radius of 15 cm above the wall of 3 m, and as far below 4 m.
-    { type: "heightBetween", object: "ball", above: 3.15, below: 3.85 },
+    // The centre of the ball: one radius above the wall, and one below the lamp.
+    { type: "heightBetween", object: "ball", above: WALL + RADIUS, below: LAMP - RADIUS },
     { type: "firstTouchInZone", object: "ball", zone: "behind", ignore: ["plate", "lamp"] },
   ],
   hazards: [
@@ -38,10 +42,24 @@ export default {
   sliders: { bounciness: { unlocked: true } },
   sliderTarget: 1,
   bonus: { type: "firstTouchInZone", object: "ball", zone: "bucket", ignore: ["plate"], goal: "Land in the bucket" },
-  why: "Each bounce keeps part of the energy. At 0.8 the ball keeps 64% of it, so it comes back to about 64% of the height.",
+  why: "The ball keeps the share e of its speed, and so the share e² of its height.",
+  data: [
+    { symbol: "h₁", label: "Drop height", value: DROP, unit: "m" },
+    { label: "Top of the wall", value: WALL, unit: "m" },
+    { label: "Bottom of the lamp", value: LAMP, unit: "m" },
+    { label: "Ball, across", value: 2 * RADIUS, unit: "m" },
+  ],
+  // For the bottom of the ball, like the drop height.
+  target: { symbol: "h₂", label: "Bounce height", result: "Bounced to", check: "heightBetween", axis: "y", shift: -RADIUS, none: "no bounce" },
+  note: "Heights go from the plate to the bottom of the ball.",
+  hint: {
+    idea: "Bounciness e is the share of its speed that the ball keeps. Height grows with the square of the speed, so the ball keeps the share e² of its height.",
+    formula: ["h₂ = e² · h₁", "so  e = √(h₂ ÷ h₁)"],
+  },
   look: {
-    view: { x: [-1, 4.6], y: [0, 5.7] },
-    paint: [{ as: "goal", x: [1.95, 2.35], y: [3, 4], z: [-0.2, 0.2] }],
+    view: { x: [-1.4, 3], y: [GROUND, 5.5] },
+    paint: [{ as: "goal", x: [WALL_X - 0.2, WALL_X + 0.2], y: [WALL, LAMP], z: [-0.2, 0.2] }],
+    rulers: [{ axis: "y", from: 0, to: 5, every: 1, minor: 0.25, at: [-1, 0] }],
     stripes: { wall: "top", lamp: "bottom" },
     seeThrough: ["bucket-front"],
   },
