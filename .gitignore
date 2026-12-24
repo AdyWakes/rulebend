@@ -1,0 +1,10 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.local
+.env*
+.claude/settings.local.json
+# Blender backup files
+*.blend[0-9]*

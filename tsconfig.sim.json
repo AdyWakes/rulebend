@@ -1,0 +1,6 @@
+{
+  // No DOM library here, so browser APIs in src/sim are type errors.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2023"], "types": [] },
+  "include": ["src/sim"]
+}

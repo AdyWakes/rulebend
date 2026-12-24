@@ -1,0 +1,317 @@
+# Rulebend: build plan
+
+*Working title. Check that the name is free before you publish.*
+
+**One line:** a realistic yard where you never control the objects. You only change the laws of physics, and each mission has to be solved that way.
+
+**Who it's for:** people who enjoy a quick puzzle, and students who want to feel what gravity or friction really does.
+
+**Definition of a good v1:** 12 missions, loads quickly in a browser, 60 fps on a GTX 1650 laptop, and a friend finishes mission 1 without any explanation.
+
+---
+
+## 1. Rules of the game
+
+1. The player cannot move, push or steer any object.
+2. The player sets sliders, then presses **Go**. The scene plays and either passes or fails.
+3. **Reset** is instant (under 100 ms) and keeps the slider values. Fast retries are the whole feel of the game.
+4. Each mission unlocks only the sliders it needs. Locked ones are visible but greyed out.
+5. Slow motion, pause and camera are viewing tools. They never change the result.
+6. From mission 11, some missions are **live**: sliders can move while the scene is playing.
+
+**Stars**
+- 1 star: mission complete
+- 2 stars: complete while changing no more sliders than the target number
+- 3 stars: also meet the mission's bonus goal, such as leaving the glass unbroken
+
+**After each run** show one short line of cause and effect, for example: "Half the gravity, about double the distance." No lecture and no formula unless the player opens "Why?".
+
+---
+
+## 2. The sliders
+
+| Slider | Range | Default | What it does in code |
+|---|---|---|---|
+| Gravity | 0 to 25 m/s² | 9.81 | World gravity strength |
+| Gravity angle | -90° to 90° | 0° (down) | Rotates the gravity vector |
+| Friction | 0 to 1.5 | 0.6 | Same value on every contact |
+| Bounciness | 0 to 0.95 | 0.2 | Restitution on every contact |
+| Air density | 0 to 3 kg/m³ | 1.2 | Custom drag force |
+| Wind | -30 to 30 m/s | 0 | Moves the air that drag is measured against |
+
+Bounciness stops at 0.95, because at 1.0 small errors can add energy and make things bounce forever.
+
+Use fixed steps for every slider: gravity 0.1, angle 1, friction 0.01, bounciness 0.01, air 0.05, wind 0.5. Exact steps make share links and automatic testing possible.
+
+---
+
+## 3. Physics traps to design around
+
+These are easy to get wrong, and three of them make the best missions.
+
+**Trap 1: a car that rolls down a hill ignores gravity.**
+Speed at the bottom gives v² = 2gh, and jump distance is v² sin(2θ) / g. The g cancels, so more or less gravity gives the *same* jump. Any mission where gravity should change the distance needs a **launcher with a fixed speed**.
+
+**Trap 2: friction slows a rolling ball down a hill.**
+Friction makes the ball spin, and spin takes energy. A hollow ball that slides (friction 0) instead of rolling has v² = 2gh instead of 1.2gh, so it jumps about 67% further from an upward lip to the same height. From a level lip the gain is only about 29%, so mission 7 needs the upward lip.
+
+**Trap 3: gravity does not help grip on a slope.**
+A car climbs only if friction is greater than tan(θ). Gravity cancels here too.
+
+**Trap 4: sleeping objects ignore new settings.**
+The engine puts still objects to sleep. Wake every body whenever a slider changes.
+
+**Trap 5: mass does nothing without air.**
+Never design a mission where changing mass alone changes a fall in a vacuum.
+
+---
+
+## 4. The 12 missions
+
+Numbers are starting values from the formulas. The mission tester (section 6) must confirm or adjust every one.
+
+| # | Name | Goal | Sliders | Idea | Expected answer |
+|---|---|---|---|---|---|
+| 1 | Long Jump | Car launched at 16 m/s up a 20° ramp, 2 m high, must land on a platform 20 to 28 m away at the same height | Gravity | Less gravity, longer flight | about 5.4 to 7.3 m/s² (Earth gives about 14 m) |
+| 2 | On the Line | Car slides in at 12 m/s with locked wheels and must stop 10 to 12 m away | Friction | Stopping distance | about 0.61 to 0.73 |
+| 3 | Over the Wall | Ball dropped from 5 m must bounce above 3 m but below a lamp at 4 m | Bounciness | Energy kept per bounce | about 0.78 to 0.89 |
+| 4 | Feather Race | A bowling ball and a beach ball dropped from 5 m must land within 0.1 s of each other | Air density, Gravity | Air is what separates them | air below about 0.38; gravity alone fails |
+| 5 | Up and Over | Wind must roll a beach ball up a 35° sheet and leave it resting on the roof | Wind, Air density | Drag as a push. Sideways wind cannot lift a ball straight up, so it needs the slope | wind above about 4.3 m/s, but not so strong that it blows off |
+| 6 | Hold On | In a fixed 28 m/s gust, the 60 kg crate must stay and the 45 kg crate must slide away | Friction, Gravity, Air density | Grip against push | friction 0.84 to 1.11, or gravity 13.8 to 18.2, or air 0.65 to 0.85 |
+| 7 | The Hill Lie | A hollow ball rolling off a hill must jump further | Gravity, Friction | Trap 1 and Trap 2 | friction below about 0.09 on a 30° hill; gravity does nothing |
+| 8 | Steep Climb | A car with a weak, steady motor must climb a 50° ramp with a curved entry | Gravity, Friction | Trap 3 | friction above 1.19 |
+| 9 | Swing Time | A 4 m wrecking ball must pass a gate at its starting side that is open only 5.3 to 6 s after release (one full swing from 15°) | Gravity | Pendulum timing | about 4.5 to 5.6 m/s² |
+| 10 | Sideways | Roll a ball through a small maze box | Gravity angle | Which way is down | a sequence, so this one is live |
+| 11 | Jump and Stop | Clear the gap and then stop before the edge | Gravity, Friction | Two ideas together | combination |
+| 12 | Break Everything | Clear the yard into the skip | All, live | Final exam | open |
+
+**Mission rules**
+- The default settings must fail.
+- The winning range should cover roughly 4% to 25% of the slider. Smaller is annoying, larger is luck.
+- The goal must be readable from the scene in 3 seconds: a painted line, a flag, a glowing zone.
+- A failed run must show *how close* you were ("4.2 m short").
+
+---
+
+## 5. Tech stack
+
+| Part | Choice | Why |
+|---|---|---|
+| Language | TypeScript, strict | Fewer silent bugs with AI-written code |
+| Build | Vite | Simple and fast |
+| 3D | Three.js 0.187.0 (not 0.188 yet, see PROMPTS.md) | Large community, works everywhere |
+| Physics | Rapier 3D, package `@dimforge/rapier3d-deterministic-compat` 0.21.0 | Fast, and its docs say the same version, setup and step count give the same result on every device |
+| UI | Plain HTML and CSS over the canvas | Sharp text, accessible sliders, no framework |
+| Tests | Vitest and Playwright | Physics tests without graphics, plus one full run-through |
+| Hosting | GitHub Pages | Free, no backend |
+
+Pin the exact Rapier version. An update can change results and break missions and old share links.
+
+**Folder layout**
+```
+src/
+  sim/         physics only, must not import three or touch the page
+    world.ts       builds a world from a mission
+    forces.ts      drag and wind
+    params.ts      slider definitions, steps, limits
+    runner.ts      fixed-step loop, pass or fail
+  missions/    one data file per mission
+  render/      scene, lighting, materials, effects, camera
+  ui/          sliders, goal text, results, mission select
+  share/       turns settings into a link and back
+tools/
+  solve.ts     mission tester
+tests/
+CREDITS.md     source and licence of every asset
+```
+
+**The key rule:** `sim/` never knows graphics exist. That lets the tester run thousands of attempts without drawing anything, and lets you replace all the art without breaking a mission.
+
+**Simulation loop**
+- Fixed step of 1/120 s. Never tie physics to frame rate.
+- Slow motion changes how many steps run per frame, never the size of a step.
+- Drag force on each object: `F = 0.5 * airDensity * dragCoefficient * area * |v| * v`, where `v` is the wind velocity minus the object's velocity.
+- Reset rebuilds the world from the mission data in the same order every time.
+- Do not use `Math.sin` or `Math.cos` to create starting values at runtime. Rapier's docs warn they can differ between devices. Store the finished numbers in the mission file.
+- Record object positions each step for replays. Do not re-simulate to replay.
+
+**The car**
+- Four real wheel colliders on hinge joints with a simple box body, so friction and bounciness affect it naturally.
+- Do not use a raycast vehicle controller. Its suspension behaves oddly at zero gravity and ignores the bounciness slider.
+- Launch it by setting its speed on the first step.
+
+**Mission file shape**
+```ts
+export default {
+  id: "long-jump",
+  title: "Long Jump",
+  goal: "Land the car on the far platform",
+  objects: [ /* type, position, rotation, size, mass, material */ ],
+  sliders: { gravity: { unlocked: true } },
+  pass: { type: "restsInZone", object: "car", zone: "platform", seconds: 1 },
+  timeLimit: 15,
+  sliderTarget: 1,
+  bonus: { type: "notBroken", object: "glass" },
+  why: "Half the gravity, about double the distance."
+}
+```
+
+---
+
+## 6. The mission tester (build this before any graphics)
+
+`npm run solve` tries slider settings on every mission without graphics and prints:
+- whether the default settings fail (they must)
+- the winning range for each slider, and its percentage of the slider
+- any solution using fewer sliders than intended
+- whether the same settings give the same result twice
+
+For missions with 3 or more sliders, sample a few thousand random settings instead of trying every combination. For live missions, store one known winning recording and replay it.
+
+Run this automatically on every push. This is what lets strangers add missions safely, and what makes the daily challenge possible.
+
+---
+
+## 7. Physics accuracy tests
+
+Compare the engine with the exact formula. Pass means within 2%.
+
+| Test | Formula |
+|---|---|
+| Free fall | t = √(2h/g) |
+| Projectile | R = v² sin(2θ)/g |
+| Sliding stop | d = v² / (2 μ g) |
+| Bounce height | h₂ = e² h₁ |
+| Small pendulum | T = 2π √(L/g) |
+| Terminal speed | v = √(2mg / (ρ C A)) |
+| Rolling hollow ball | v² = 1.2 g h |
+
+If one fails, fix the step size or setup. Do not loosen the test.
+
+---
+
+## 8. Making it look real
+
+**Setting:** one long walled workshop yard, about 60 x 24 m, low sun, just after rain. Everything is close to the camera, so all the detail goes where people look.
+
+**In order of impact**
+1. **Light:** an outdoor HDRI from Poly Haven plus one sharp low sun with soft shadows.
+2. **Ground:** wet concrete with puddles. Vary the roughness so some areas are shiny.
+3. **Contact:** ambient occlusion and baked lightmaps for everything that doesn't move, so objects sit on the ground.
+4. **Materials:** scratches, dust and chipped edges. Nothing perfectly clean or perfectly sharp.
+5. **Camera:** filmic tone mapping, slight depth of field on replays only, light grain.
+6. **Reaction:** dust on landing, sparks when metal scrapes, impact sounds that depend on speed and material.
+
+**Limits**
+
+| | Laptop | Phone |
+|---|---|---|
+| Target | 60 fps at 1080p on a GTX 1650 | 30 fps |
+| First load | under 25 MB | under 12 MB |
+| Triangles on screen | under 500k | under 150k |
+| Draw calls | under 300 | under 120 |
+| Shadows | 2048 | 1024 |
+
+Compress models with Meshopt and textures with KTX2.
+
+**Skip in v1:** realistic water, bending metal, real-time glass shattering (swap in pre-broken pieces), and people.
+
+**Assets:** use CC0 or clearly licensed files only, and list each one in `CREDITS.md`. The car must be a made-up design with no real badges.
+
+---
+
+## 9. Screen design
+
+- The scene fills the screen. Sliders sit in one strip at the bottom on phones, on the right on laptops.
+- Goal text at the top, one sentence.
+- One big **Go** button that turns into **Reset**. Space bar does the same.
+- Each slider shows its value plus a familiar marker: Moon, Mars, Earth, Jupiter for gravity; ice, wood, rubber for friction.
+- Optional force arrows (off by default).
+- Sliders work with keyboard and touch. Respect the reduced motion setting.
+- The first mission starts immediately. No menu, no login, no tutorial text.
+
+---
+
+## 10. Sharing and daily challenge
+
+- **Share link:** mission id, game version and slider values in the web address. Opening it loads the setup, ready to press Go.
+- **Daily challenge:** the date picks from a list of missions the tester has already approved. No server needed.
+- **Result to copy:** plain text with the mission name, stars and number of tries.
+- **Replay:** slow-motion camera on the last run. Record it as a clip where the browser allows it.
+
+---
+
+## 11. Build order
+
+Do one stage per session and commit after each. Do not start a stage until the previous "Done when" is true.
+
+| Stage | Build | Done when |
+|---|---|---|
+| 0 | Project setup, `CLAUDE.md`, checks on push | Empty page deploys to GitHub Pages |
+| 1 | `sim/` with sliders, drag and accuracy tests | All 7 physics tests pass |
+| 2 | Mission format, mission tester, missions 1 to 3 | Tester reports correct winning ranges |
+| 3 | Grey box version: plain shapes, sliders, Go, Reset | **5 friends play missions 1 to 3** |
+| 4 | Missions 4 to 9 | Every one passes the tester |
+| 5 | Realistic yard, lighting, car, sound | A screenshot makes someone ask if it's real, at 60 fps |
+| 6 | Stars, results, share links, saved progress | A link opens the same setup on a phone |
+| 7 | Missions 10 to 12, live sliders, daily challenge | Full run-through test passes |
+| 8 | README, contributor guide, launch clip | A stranger adds a mission using only the guide |
+
+**Stage 3 is the real decision.** Watch friends play the ugly version and stay quiet. If they retry on their own after failing, continue. If they stop after one mission, fix the missions. Better graphics will not save it.
+
+---
+
+## 12. Prompts for your code session
+
+The detailed prompts, one per object, system and mission, are in `PROMPTS.md`.
+
+**Save this as `CLAUDE.md` first**
+```
+Rulebend: a browser puzzle game where the player only changes physics settings.
+Read PLAN.md, and ART.md for any visual work, before starting. Work on one stage at a time.
+
+- src/sim must never import three or use the DOM.
+- Fixed physics step of 1/120 s. Slow motion never changes step size.
+- Keep the Rapier version pinned. Look up its current docs before using an API.
+- Every mission must pass `npm run solve`. Never widen a pass condition to
+  make a mission pass without telling me.
+- Never loosen a physics test to make it pass.
+- Only CC0 or clearly licensed assets, each listed in CREDITS.md.
+- No real car brands, and no copied characters or levels from other games.
+- Before saying a stage is done, run all tests and check the
+  "Done when" line in PLAN.md. Show me the output.
+```
+
+**Start each stage with**
+```
+Read PLAN.md and CLAUDE.md. Do Stage N only.
+First list the files you will create or change and any risk you see.
+Then build it, run the tests, and show me that the "Done when" line is true.
+Stop there and commit.
+```
+
+**For Stage 5, add**
+```
+Take a screenshot after each lighting or material change and look at it.
+Name the single thing that looks most fake, fix it, and repeat 5 times.
+Report the frame rate and load size at the end.
+```
+
+**When something is wrong**
+```
+Expected: ...
+Got: ...
+Find the cause and explain it to me before changing any code.
+```
+
+---
+
+## 13. Biggest risks
+
+| Risk | What to do |
+|---|---|
+| Fun for 5 minutes, then boring | Test at Stage 3, before spending time on art |
+| Missions solved by accident | The tester checks the winning range |
+| Beautiful but slow | Check frame rate in every Stage 5 session |
+| Too many sliders at once | One new slider at a time through mission 5 |
+| Never finished | Missions 1 to 6 with sharing is a complete launch if you run out of energy |
