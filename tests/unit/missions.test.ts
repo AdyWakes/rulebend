@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import longJump from "../../src/missions/long-jump.ts";
 import onTheLine from "../../src/missions/on-the-line.ts";
+import overTheWall from "../../src/missions/over-the-wall.ts";
 import { checksOf, watch, type Verdict } from "../../src/sim/checks.ts";
 import type { GameMission } from "../../src/sim/mission.ts";
 import type { ParamName, Settings } from "../../src/sim/params.ts";
@@ -63,6 +64,16 @@ const missions: Expected[] = [
     below: "4 cm too far",
     above: "7 cm short",
     bonus: [0.66, 0.68],
+  },
+  {
+    mission: overTheWall,
+    slider: "bounciness",
+    step: 0.01,
+    atDefault: "2.7 m too low",
+    wins: [0.81, 0.89],
+    below: "2 cm too low",
+    above: "5 cm too high",
+    bonus: [0.83, 0.85],
   },
 ];
 

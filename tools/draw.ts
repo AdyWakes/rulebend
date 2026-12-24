@@ -75,7 +75,7 @@ function play() {
     if (runner.world.steps === last) break;
     path.push(pointNow());
     bonus ??= bonusWatcher.look();
-    if (firstTouch && touches.length === 0) {
+    if (firstTouch && !decided) {
       const found = runner.world.touches(firstTouch.object).filter(({ object }) => !firstTouch.ignore?.includes(object));
       touches = found.map(({ point: [x, y] }) => [x, y]);
     }
@@ -184,7 +184,7 @@ ${parts.filter((part) => part.startsWith("<text")).join("\n")}
 
 /** What to show of the yard: everything but the floor, and some room beside it. */
 function viewAcross(yard: readonly [number, number]): readonly [number, number] {
-  const xs = [...outlines().flat().map(([x]) => x), ...run.path.map(([x]) => x)];
+  const xs = [...outlines().flat().map(([x]) => x), ...run.path.slice(0, run.decided + 1).map(([x]) => x)];
   for (const { x } of Object.values(mission.zones ?? {})) if (x) xs.push(...x.filter(Number.isFinite));
   return [Math.max(yard[0], Math.min(...xs) - 1), Math.min(yard[1], Math.max(...xs) + 1)];
 }

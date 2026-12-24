@@ -93,8 +93,10 @@ What `npm run solve` found, where the built mission differs from the numbers abo
 |---|---|---|---|
 | 1 | gravity 5.6 to 7.4 | 6.7 to 7.4 | The front corner of the car touches first. It reaches about 65 cm further than the formula, which treats the car as a point. |
 | 2 | friction 0.62 to 0.73 | 0.66 to 0.68 | It does not. |
+| 3 | bounciness 0.81 to 0.89 | 0.83 to 0.85 | The centre of the ball has to peak between 3.15 and 3.85 m, because its radius is 15 cm. The plate leans by 10°, which turns part of the speed sideways, so the bounce has to be a little stronger. |
 
 - Mission 1: the glass stands 12.5 m past the zone, not 3 m. The car lands at about 14 m/s and needs 14 m or more to brake, so a closer pane would break on every win. The platform begins 12 m after the ramp, so the default run lands on it and is really about 6 m short. Its wheels lock on landing, and a buffer stops it at the end.
+- Mission 3: the bonus is for landing in the bucket. At such a high bounciness the ball jumps out of it again.
 
 **Mission rules**
 - The default settings must fail.
