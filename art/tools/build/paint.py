@@ -109,3 +109,24 @@ def save(name, *channels, quality=92, exact=False):
 
 def grey(hex_colour):
     return np.array([int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5)], np.float32)
+
+
+def letters(words, height, over=4):
+    """Letters as coverage 0 to 1, `height` pixels high for a capital. Rows go from the bottom up."""
+    import bmesh
+    from kit import text_mesh
+    bm = text_mesh(words, height * over)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    pts = np.array([[v.co.x, v.co.y] for f in bm.faces for v in f.verts], np.float32).reshape(-1, 3, 2)
+    bm.free()
+    low = np.floor(pts.min((0, 1)) / over) * over - over
+    size = (np.ceil((pts.max((0, 1)) - low) / over).astype(int) + 1) * over
+    pts -= low
+    out = np.zeros((size[1], size[0]), bool)
+    for a, b, c in pts:
+        x0, y0 = np.floor(np.minimum(np.minimum(a, b), c)).astype(int)
+        x1, y1 = np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + 1
+        x, y = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+        e = [(q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]) for p, q in ((a, b), (b, c), (c, a))]
+        out[y0:y1, x0:x1] |= (e[0] >= 0) & (e[1] >= 0) & (e[2] >= 0) | (e[0] <= 0) & (e[1] <= 0) & (e[2] <= 0)
+    return out.reshape(size[1] // over, over, size[0] // over, over).mean((1, 3)).astype(np.float32)

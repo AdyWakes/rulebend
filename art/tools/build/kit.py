@@ -492,3 +492,18 @@ def text_mesh(words, height, extrude=0.0, resolution=3, bold=True):
             if f.normal.z < 0:
                 f.normal_flip()
     return bm
+
+
+def around(turns=1.0, along=1.0):
+    """uv for round parts: u goes `turns` times around the z axis, v is `along` tiles per metre.
+
+    The normal of the face tells on which side of the seam a corner lies. Inside faces look the other way."""
+    def uv(c, n):
+        fx, fy = (n.x, n.y) if n.x * c.x + n.y * c.y >= 0 else (-n.x, -n.y)
+        a, f = math.atan2(c.y, c.x), math.atan2(fy, fx)
+        while a - f > math.pi:
+            a -= 2 * math.pi
+        while a - f < -math.pi:
+            a += 2 * math.pi
+        return a / (2 * math.pi) * turns, c.z * along
+    return uv

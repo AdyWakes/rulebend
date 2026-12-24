@@ -106,3 +106,28 @@ duct sooty. 3) none of these left. The hard light edge on the wall from G2 is go
 - Walls are about as bright as the floor. ART.md wants them a little darker. G16 sets that balance.
 
 **Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (40.5s); ALL GREEN
+
+## G9 Wheels and tyres: done
+
+**Facts about real wheels:** a 185/70 R15 tyre is 64 cm high; the side bulges most at half its height; tread blocks
+come in several lengths to stay quiet; four bolts on a 95 to 100 mm circle hold the rim; pads keep the disc ring bright
+while the hub stays dull; dust collects where a spoke meets the rim.
+
+**Done:** radius 0.3200 m and width 0.1850 m, measured. Origin in the middle of the axle, spin axis y (z in Three.js).
+Tyre with 120 real shoulder blocks, grooves and sipes in the normal map, moulded lines, painted size text. Shape key
+`flat_contact`: 2 cm flat. Rim with 5 spokes, machined face, dark inside, 4 bolts, cap, valve, one kerb mark, brake
+disc. The caliper is its own object, because it must not turn.
+One wheel: 6,720 + 6,012 + 816 = 13,548 triangles, 54,192 for four (all share the meshes). Maps: tyre 2048 x 512, three of them.
+Whole scene 292,505 triangles, 44 materials.
+
+**Review:** 1) grey car body folded over the wheel, tread like an off-road tyre, blotchy metal. 2) lettering not
+readable, metal pebbled. 3) lettering repeated 60 times around the tyre: a fault in the texture coordinates that also
+made the streaks in rounds 1 and 2. Repaired, checked with numbers, round 3 rendered again.
+
+**Doubts**
+- The tyre stands still at one angle, because the flat spot must stay at the floor. The rims are turned to
+  17, 131, 76 and 205 degrees. In the browser the flat spot should be done in the shader, so that tyres can stop at any angle.
+- A real loaded tyre is flat for about 10 cm, not 2. The prompt says 2 cm, so I kept it. It can hardly be seen.
+- The wheels are in lab.blend for now. car.blend starts with G6. The grey car body only got wheel arches.
+
+**Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (31.3s); ALL GREEN
