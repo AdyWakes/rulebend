@@ -6,7 +6,7 @@ import { MAX_STEPS_PER_FRAME, Runner, type PlayableMission } from "../../src/sim
 import type { Settings } from "../../src/sim/params.ts";
 import { FIXED_STEP } from "../../src/sim/step.ts";
 import { loadPhysics, type MissionObject } from "../../src/sim/world.ts";
-import { busyYard, floor, play, ramp, seconds, settingsOf, track } from "./simHelpers.ts";
+import { SLOPE, busyYard, floor, play, ramp, seconds, settingsOf, track } from "./simHelpers.ts";
 
 vi.setConfig({ testTimeout: 30_000 });
 beforeAll(loadPhysics);
@@ -349,6 +349,109 @@ describe("the end of a run", () => {
     const { miss } = play({ ...slide, yard: { x: [-5, 4] } });
     expect(miss?.sentence).toMatch(/^Left the yard, /);
     expect(Math.abs(miss!.by - 1)).toBeLessThan(0.02); // one step at 4 m/s
+  });
+});
+
+/*
+ * Something can be slow for a moment and still be far from finished. At gravity 0.1, the weakest there
+ * is, a turning point lasts longest: the slowest of these stay below 1 cm/s for more than 10 seconds.
+ */
+describe("a run never ends early", () => {
+  /** Never passes and never fails before the time is up, so only an early end can stop the run. */
+  const never = (object: string) => ({ type: "movesAway", object, distance: 1000 }) as const;
+  /** Would pass if a turning point counted as rest. */
+  const rests = (object: string, time: number) => ({ type: "restsInZone", object, zone: "everywhere", seconds: time }) as const;
+  const zones = { everywhere: {} };
+
+  /** Must play to the time limit, and must not win by resting on the way. */
+  const playsOn = (mission: Omit<PlayableMission, "pass">, values: Partial<Settings>, id: string, prepare?: (runner: Runner) => void) => {
+    for (const pass of [never(id), rests(id, 1), rests(id, 0.5)]) {
+      const runner = ready({ ...mission, zones, pass }, { airDensity: 0, ...values });
+      prepare?.(runner);
+      runner.start();
+      finish(runner);
+      const what = `${JSON.stringify(values)} ${JSON.stringify(pass)}`;
+      expect({ what, state: runner.state, steps: runner.world.steps }).toEqual({ what, state: "failed", steps: seconds(mission.timeLimit) });
+      expect(runner.miss?.sentence).toMatch(/^Out of time, /);
+    }
+  };
+
+  it.each([
+    { degrees: 15, gravity: 9.8 }, // mission 9
+    { degrees: 15, gravity: 0.1 },
+    { degrees: 5, gravity: 0.1 },
+    { degrees: 1, gravity: 0.1 },
+  ])("a pendulum at the top of its swing: $degrees° at gravity $gravity", ({ degrees, gravity }) => {
+    const angle = (degrees * Math.PI) / 180;
+    const [x, y] = [4 * Math.sin(angle), -4 * Math.cos(angle)];
+    const objects: MissionObject[] = [
+      { id: "pivot", type: "box", position: [0, 0, 0], size: [0.1, 0.1, 0.1] },
+      { id: "ball", type: "ball", position: [x, y, 0], radius: 0.35, mass: 100 },
+    ];
+    // It hangs on a rigid rod, 4 m long. One swing takes 40 s at gravity 0.1.
+    playsOn({ objects, yard: {}, timeLimit: 50 }, { gravity }, "ball", ({ world }) => {
+      const rod = RAPIER.JointData.spherical({ x: 0, y: 0, z: 0 }, { x: -x, y: -y, z: 0 });
+      world.physics.createImpulseJoint(rod, world.bodies.get("pivot")!, world.bodies.get("ball")!, true);
+    });
+  });
+
+  it("a ball at the highest point of its flight at gravity 0.1", () => {
+    const ball: MissionObject = { id: "ball", type: "ball", position: [0, 1, 0], radius: 0.25, mass: 1, velocity: [0, 0.5, 0] };
+    const mission = { objects: [floor, ball], timeLimit: 9 }; // the top is at 5 s, the landing after 10 s
+    playsOn(mission, { gravity: 0.1 }, "ball");
+    // Even if the goal asks for a very short rest.
+    const { state, world } = play({ ...mission, zones, pass: rests("ball", 0.1) }, { gravity: 0.1, airDensity: 0 });
+    expect([state, world.steps]).toEqual(["failed", seconds(9)]);
+  });
+
+  it.each([1, 2, 5])("a ball that rolls up a slope of %d° and turns round, at gravity 0.1", (gravityAngle) => {
+    for (const hollow of [false, true]) {
+      const ball: MissionObject = { id: "ball", type: "ball", position: [0, 0.25, 0], radius: 0.25, mass: 1, hollow, velocity: [-0.02, 0, 0] };
+      playsOn({ objects: [floor, ball], timeLimit: 40 }, { gravity: 0.1, gravityAngle }, "ball");
+    }
+  });
+
+  it("resting objects that wait for a later wind change", () => {
+    const blown: MissionObject = { ...crate, drag: { coefficient: 1.05, area: 1 } };
+    for (const windChanges of [[{ at: 8, wind: 30 }], [{ at: 0, wind: 5 }, { at: 4, wind: 0 }, { at: 8, wind: -30 }]]) {
+      const mission = { objects: [floor, blown], windChanges, timeLimit: 12 };
+      const { state, world } = play({ ...mission, pass: { type: "movesAway", object: "crate", distance: 2 } });
+      expect(state).toBe("passed");
+      expect(world.steps).toBeGreaterThan(seconds(8));
+      // The other way round: a crate that has to stay must not win before the gust has come.
+      const stays = play({ ...mission, pass: { type: "staysStill", object: "crate", within: 0.1 } });
+      expect(stays.state).toBe("failed");
+      expect(stays.world.steps).toBeGreaterThan(seconds(8));
+    }
+  });
+
+  it("resting objects that wait for a timed gate, until it has closed", () => {
+    const pass = { type: "inZoneDuringTime", object: "crate", zone: "goal", from: 5.3, to: 6 } as const;
+    const { state, miss, world } = play({ ...slide, objects: [floor, crate], pass, timeLimit: 20 });
+    expect([state, miss?.sentence]).toEqual(["failed", "5.0 m short"]);
+    expect(world.steps).toBeGreaterThan(seconds(6));
+    expect(world.steps).toBeLessThan(seconds(7.1)); // but it does not wait for the time limit
+  });
+
+  it("but it does end when everything really rests, also where the engine trembles", () => {
+    const stack = [0, 1, 2, 3, 4, 5].map((i): MissionObject => ({ ...crate, id: `crate-${i}`, position: [0.05 * i, 0.5 + i, 0.03 * i], mass: 60 - 8 * i }));
+    const roof = [-1.15, 1.15].map((x): MissionObject => ({ id: `roof ${x}`, type: "box", position: [x, -0.5, 0], size: [2, 1, 4] }));
+    const beachBall: MissionObject = {
+      id: "ball", type: "ball", position: [-1.5, 0.25, 0], radius: 0.25, mass: 0.15, hollow: true, velocity: [1, 0, 0], drag: { coefficient: 0.47, area: 0.196 },
+    };
+    const slope: MissionObject = { id: "slope", type: "box", position: [0, 0, 0], rotation: SLOPE, size: [30, 0.4, 8] };
+    const lockedCar: MissionObject = { id: "car", type: "car", position: [-0.342, 0.94, 0], rotation: SLOPE, lockedWheels: true };
+    const scenes: { name: string; objects: MissionObject[]; id: string; values?: Partial<Settings> }[] = [
+      { name: "a stack of 6", objects: [floor, ...stack], id: "crate-5" },
+      { name: "a parked car", objects: [floor, { id: "car", type: "car", position: [0, CAR.rideHeight, 0] }], id: "car" },
+      { name: "a car with locked wheels on a slope", objects: [slope, lockedCar], id: "car", values: { friction: 1.2 } },
+      { name: "a beach ball in a gap", objects: [...roof, beachBall], id: "ball" },
+    ];
+    for (const { name, objects, id, values } of scenes) {
+      const mission = { objects, zones, timeLimit: 60 };
+      expect(play({ ...mission, pass: rests(id, 1) }, values).state, name).toBe("passed");
+      expect(play({ ...mission, pass: never(id) }, values).world.steps, name).toBeLessThan(seconds(10));
+    }
   });
 });
 

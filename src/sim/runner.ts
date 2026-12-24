@@ -1,5 +1,17 @@
 import type RAPIER from "@dimforge/rapier3d-deterministic-compat";
-import { checksOf, isStill, missOf, watch, type Goal, type Miss, type PassCheck, type Watcher, type Zone } from "./checks.ts";
+import {
+  checksOf,
+  isStill,
+  isTurning,
+  missOf,
+  poseOf,
+  watch,
+  type Goal,
+  type Miss,
+  type PassCheck,
+  type Watcher,
+  type Zone,
+} from "./checks.ts";
 import type { Settings } from "./params.ts";
 import { FIXED_STEP, stepsIn } from "./step.ts";
 import { SimWorld, type Mission } from "./world.ts";
@@ -20,7 +32,7 @@ export const MAX_STEPS_PER_FRAME = 16;
 
 export type RunState = "ready" | "running" | "passed" | "failed";
 
-/** Position and rotation: x, y, z, then the quaternion x, y, z, w. */
+/** The length of a `Pose`. */
 const NUMBERS_PER_OBJECT = 7;
 
 /** Where every moving object was after each step. */
@@ -43,8 +55,8 @@ export class Runner {
   readonly #checks: readonly PassCheck[];
   readonly #world: SimWorld;
   readonly #lastStep: number;
-  /** From here on nothing the mission planned can still set a resting object in motion. */
-  readonly #lastWindChange: number;
+  /** Until then everything may lie still and the run goes on: a gust or an open gate is still to come. */
+  readonly #lastEvent: number;
   /** How many still steps in a row end a run early. */
   readonly #patience: number;
 
@@ -60,7 +72,8 @@ export class Runner {
     this.#checks = checksOf(mission);
     this.#lastStep = stepsIn(mission.timeLimit);
     if (!(this.#lastStep > 0 && Number.isFinite(this.#lastStep))) throw new Error("A mission needs a time limit");
-    this.#lastWindChange = stepsIn(mission.windChanges?.at(-1)?.at ?? 0);
+    const gatesClose = this.#checks.map((check) => (check.type === "inZoneDuringTime" ? check.to : 0));
+    this.#lastEvent = stepsIn(Math.max(mission.windChanges?.at(-1)?.at ?? 0, ...gatesClose));
     // At least as long as an object has to rest in a zone, or the run would end just before it passes.
     this.#patience = stepsIn(Math.max(1, ...this.#checks.map((check) => (check.type === "restsInZone" ? check.seconds : 0))));
     this.#mission = mission;
@@ -170,11 +183,11 @@ export class Runner {
   /** Has everything been lying still for a while, with nothing left that could move it? */
   #hasStopped(): boolean {
     const isStopped =
-      this.#world.steps > this.#lastWindChange &&
-      // Far below the 1 cm/s of `restsInZone`, so something that is only just setting off counts as moving.
+      this.#world.steps > this.#lastEvent &&
+      // Far below the 1 cm/s of `restsInZone`, so that a slow roll counts as moving.
       this.#recording.bodies.every((body) => isStill(body, 0.001));
     this.#stillSteps = isStopped ? this.#stillSteps + 1 : 0;
-    return this.#stillSteps >= this.#patience;
+    return this.#stillSteps >= this.#patience && !this.#recording.isTurning(this.#patience);
   }
 
   /** Has the check lost too many of its objects to be passed? */
@@ -212,11 +225,14 @@ class Tape implements Recording {
   record(): void {
     let i = this.#frames * this.ids.length * NUMBERS_PER_OBJECT;
     for (const body of this.bodies) {
-      const { x, y, z } = body.translation();
-      const turn = body.rotation();
-      for (const n of [x, y, z, turn.x, turn.y, turn.z, turn.w]) this.#numbers[i++] = n;
+      for (const n of poseOf(body)) this.#numbers[i++] = n;
     }
     this.#frames++;
+  }
+
+  /** Is any object only turning round, judged by the last `steps` steps? */
+  isTurning(steps: number): boolean {
+    return isTurning((ago) => this.at(this.steps - ago), steps);
   }
 
   at(step: number): Float32Array {

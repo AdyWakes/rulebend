@@ -28,8 +28,9 @@ export type PassCheck =
       readonly ignore?: readonly string[];
     }
   /**
-   * The object lies still in the zone for that long. `at` is seen from the object itself: [2, 0, 0]
-   * is the front of the car. A rolling ball hardly ever lies still, see limit 10 in PLAN.md section 14.
+   * The object lies still in the zone for that long. Being slow at the top of a swing or a flight is
+   * not enough, see `isTurning`. `at` is seen from the object itself: [2, 0, 0] is the front of the
+   * car. A rolling ball hardly ever lies still, see limit 10 in PLAN.md section 14.
    */
   | {
       readonly type: "restsInZone";
@@ -171,12 +172,15 @@ export function watch(check: PassCheck, zones: Goal["zones"] = {}, world: SimWor
       const zone = zones[check.zone]!;
       const point = () => pointOf(body, check.at);
       const from = point();
-      let still = 0;
+      const steps = stepsIn(check.seconds);
+      /** Where it was after each step since it became still. */
+      let path: Pose[] = [];
       return {
         ...common,
         look() {
-          still = isStill(body, 0.01) && !missOf(zone, point(), from) ? still + 1 : 0;
-          return still >= stepsIn(check.seconds) ? "passed" : undefined;
+          if (!isStill(body, 0.01) || missOf(zone, point(), from)) path = [];
+          else path.push(poseOf(body));
+          return path.length >= steps && !isTurning((ago) => path.at(-1 - ago)!, steps) ? "passed" : undefined;
         },
         finish: (reason) =>
           because(reason, missOf(zone, point(), from) ?? { by: 0, sentence: "it was still moving" }),
@@ -334,6 +338,32 @@ export function missOf(zone: Zone, point: RAPIER.Vector, start: RAPIER.Vector): 
 export function isStill(body: RAPIER.RigidBody, limit: number): boolean {
   const [v, spin] = [body.linvel(), body.angvel()];
   return distance(v, ZERO) < limit && distance(spin, ZERO) < limit;
+}
+
+/** Position and rotation: x, y, z, then the quaternion x, y, z, w. */
+export type Pose = ArrayLike<number>;
+
+export function poseOf(body: RAPIER.RigidBody): number[] {
+  const { x, y, z } = body.translation();
+  const turn = body.rotation();
+  return [x, y, z, turn.x, turn.y, turn.z, turn.w];
+}
+
+/**
+ * Is a slow object only turning round, or just setting off? At the top of a swing or a flight it is
+ * as slow as one at rest: at gravity 0.1 a ball that turns round on a slope of 1° counts as still for
+ * 4 seconds. But a push bends its path, so it moves differently in the second half of the time.
+ *
+ * Measured over one second, the weakest push that the sliders can give (0.001 m/s²) makes a
+ * difference of 0.26 mm. Objects at rest tremble and creep by 0.02 mm at most.
+ */
+export function isTurning(poseAt: (stepsAgo: number) => Pose, steps: number): boolean {
+  const half = Math.floor((steps - 1) / 2);
+  const [now, middle, start] = [poseAt(0), poseAt(half), poseAt(2 * half)];
+  const time = steps * FIXED_STEP;
+  // The difference grows with the square of the time. Below 0.01 mm it is only trembling.
+  const limit = Math.max(1e-5, 1e-4 * time * time);
+  return Array.from(now).some((value, i) => Math.abs(value - 2 * middle[i]! + start[i]!) > limit);
 }
 
 const ZERO = { x: 0, y: 0, z: 0 };

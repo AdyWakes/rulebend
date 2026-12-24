@@ -123,13 +123,17 @@ src/
     step.ts        the length of one step
     checks.ts      the pass checks and their "how close" sentences
     runner.ts      fixed-step loop, pass or fail, recording
+    mission.ts     what a mission file has to export
   missions/    one data file per mission
   render/      scene, lighting, materials, effects, camera
   ui/          sliders, goal text, results, mission select
   share/       turns settings into a link and back
 tools/
-  solve.ts     mission tester
+  solve.ts          mission tester: the command and its table
+  missionTester.ts  which settings to try, and what the results mean
+  missionWorker.ts  one thread that plays them
 tests/
+  missions/    small missions that test the tester, not part of the game
 CREDITS.md     source and licence of every asset
 ```
 
@@ -169,7 +173,7 @@ export default {
   why: "Half the gravity, about double the distance."
 }
 ```
-`src/sim/checks.ts` describes every pass check. `src/sim/runner.ts` ends a run early when everything lies still and no wind change is still to come. It fails when an object that the goal needs leaves the yard. Other objects may leave.
+`src/sim/checks.ts` describes every pass check. `src/sim/runner.ts` ends a run early when everything lies still, no wind change is still to come and every timed gate has closed. A pendulum at the top of its swing or a ball at the top of its flight does not count as lying still, however slow it is. It fails when an object that the goal needs leaves the yard. Other objects may leave.
 
 ---
 
@@ -182,6 +186,17 @@ export default {
 - whether the same settings give the same result twice
 
 For missions with 3 or more sliders, sample a few thousand random settings instead of trying every combination. For live missions, store one known winning recording and replay it.
+
+**How it works**
+- `npm run solve` tests everything in `src/missions`. Name files or folders to test others: `npm run solve -- src/missions/long-jump.ts`. `npm run solve -- tests/missions` shows every kind of result.
+- One slider: every step, never a sample. A gap in the winning range gives two ranges. A car mission shaped like mission 11 won from 4.5 to 7.2 and from 7.4 to 7.5.
+- Two sliders: every pair, if no slider wins alone. The tester then also draws a chart of the pairs. If a slider does win alone, no pair can change the verdict, so 3000 random ones show how easily luck wins.
+- Three or more: 3000 random settings. They can miss a narrow solution, and the tester says so.
+- The same settings are played a second time by another thread, and every digit of the run has to match. This is done for every single-slider setting and for every 20th of the others.
+- Errors: it wins by default, it cannot be won, it gives different results. Warnings: outside 4% to 25%, a solution with fewer sliders than the target, a target that nobody can reach.
+- With two sliders, "% of slider" is the average of the two: 1% of all pairs counts as 10% of each slider.
+- Live missions are not supported yet, because the runner cannot move sliders during a run. Mission 10 needs both.
+- Time on the laptop: 2 to 3 seconds for a crate with one slider, and about 100 seconds for a car with two sliders where one wins alone. Trying every pair with a car, as for mission 11, will take about 17 minutes. The checks on GitHub stop after 15 minutes, so that needs a decision before mission 11.
 
 Run this automatically on every push. This is what lets strangers add missions safely, and what makes the daily challenge possible.
 
@@ -407,7 +422,7 @@ The end of a ramp holds an object until the next step, up to 1/240 s too long. M
 Rapier works out bounciness one contact point after the other, so a face that hits flat with all its corners comes back at the wrong speed, with spin ([Rapier issue 1089](https://github.com/dimforge/rapier/issues/1089), open). At bounciness 0.95 a box of 4 x 1.2 x 1.7 m hit a wall and came back 16 to 22% faster than it arrived, instead of 5% slower. The car gained up to 25% energy in such a hit. Balls are right, and the car landing on its wheels stays within about 2%. No setting changes it. It never builds up: the car lost energy overall in every 20 second crash test, also at zero gravity. Do not design a mission around how far a crate or the car's body bounces back.
 
 **Limit 10: a rolling ball never quite stops. Not solved.**
-Rapier has no rolling friction, so only air slows a ball down, and slow air hardly pushes. The beach ball, started at 3 m/s on flat ground in normal air, still rolls at 8 cm/s after a minute. `restsInZone` asks for less than 1 cm/s, so a ball on a flat surface does not pass it. Mission 5 needs a place where the ball gets stuck. On a flat 4 m roof with a lip it never came to rest in 60 seconds. With a gap of 30 cm across the middle of the roof it did every time, after 3 to 10 seconds, whether it arrived at 0.5 or 5 m/s. Boxes and the car with locked wheels stop properly.
+Rapier has no rolling friction, so only air slows a ball down, and slow air hardly pushes. The beach ball, started at 3 m/s on flat ground in normal air, still rolls at 8 cm/s after a minute. `restsInZone` asks for less than 1 cm/s, and that nothing is still speeding it up, so a ball on a flat surface does not pass it. Mission 5 needs a place where the ball gets stuck. On a flat 4 m roof with a lip it never came to rest in 60 seconds. With a gap of 30 cm across the middle of the roof it did every time, after 3 to 10 seconds, whether it arrived at 0.5 or 5 m/s. Boxes and the car with locked wheels stop properly.
 
 Limits 3, 7 and 8 all come from the length of the step. We went from 1/120 s to 1/240 s because of them. It doubled the fastest roll and cut most bounce and jump errors, for twice the physics work per second. It made limits 4 (creep) and 5 (rolling drums) worse.
 
