@@ -63,6 +63,20 @@ describe("same settings, same result", () => {
     expect(firstDifference(first, record(world, 1200))).toBe("none");
   });
 
+  it("a hollow ball on a track repeats too, also after a reset", () => {
+    const profile = [[0, 0], [4, -2], [5, -2.3], [6, -2.4], [7, -2.3], [8, -2]] as const;
+    const yard: MissionObject[] = [
+      { id: "track", type: "track", position: [0, 0, 0], profile, width: 4 },
+      { id: "ball", type: "ball", position: [0.6, 0.1, 0], radius: 0.25, mass: 5, hollow: true },
+    ];
+    const world = create(yard, settings);
+    const first = record(world, 600);
+    expect(bodyOf(world, "ball").translation().x).toBeGreaterThan(8); // it rolled off the far end
+    expect(firstDifference(first, record(create(yard, settings), 600))).toBe("none");
+    world.reset();
+    expect(firstDifference(first, record(world, 600))).toBe("none");
+  });
+
   it("reset keeps slider values that were changed", () => {
     const world = create(busyYard.objects);
     run(world, 50);

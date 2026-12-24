@@ -33,9 +33,30 @@ interface ObjectBase {
 export type MissionObject = ObjectBase &
   (
     | { readonly type: "box"; /** Full size, not half. */ readonly size: Vec3 }
-    | { readonly type: "ball"; readonly radius: number }
+    | {
+        readonly type: "ball";
+        readonly radius: number;
+        /** A thin shell, which is harder to spin: inertia 2/3 m r² instead of 2/5 m r². */
+        readonly hollow?: boolean;
+      }
     /** Stands upright along y until it is rotated. */
     | { readonly type: "cylinder"; readonly radius: number; readonly height: number }
+    /**
+     * A fixed surface to roll on, such as a hill with a curve. Never build one from boxes: a ball
+     * catches on every joint and loses about half its jump. See limit 6 in PLAN.md section 14.
+     */
+    | {
+        readonly type: "track";
+        /**
+         * The line of the surface seen from the side, relative to `position`. It must run towards
+         * +x, because only its upper side is solid. Turn a curve by at most about 0.25° per point:
+         * each corner takes a little speed.
+         */
+        readonly profile: readonly (readonly [x: number, y: number])[];
+        /** Full size along z. */
+        readonly width: number;
+        readonly mass?: never;
+      }
   );
 
 export interface Mission {
@@ -125,6 +146,10 @@ function build(
 
   const physics = new RAPIER.World(gravity);
   physics.timestep = FIXED_STEP;
+  // Rapier stops a fast object where it first touches something and, by default, drops the rest
+  // of that step. A ball in a curve touches all the time, so it fell behind while gravity went on
+  // pulling, and came out with far too much or too little energy. A second pass plays the rest.
+  physics.maxCcdSubsteps = 2;
 
   // Always in mission order, because Rapier's result depends on the order of creation.
   const bodies = new Map<string, RAPIER.RigidBody>();
@@ -137,7 +162,17 @@ function build(
       .setRestitution(bounciness)
       .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
       .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);
-    if (object.mass !== undefined) collider.setMass(object.mass);
+    if (object.type === "ball" && object.hollow && object.mass !== undefined) {
+      const inertia = (2 / 3) * object.mass * object.radius * object.radius;
+      collider.setMassProperties(
+        object.mass,
+        { x: 0, y: 0, z: 0 },
+        { x: inertia, y: inertia, z: inertia },
+        { x: 0, y: 0, z: 0, w: 1 },
+      );
+    } else if (object.mass !== undefined) {
+      collider.setMass(object.mass);
+    }
     physics.createCollider(collider, body);
     bodies.set(object.id, body);
   }
@@ -173,6 +208,21 @@ function colliderDesc(object: MissionObject): RAPIER.ColliderDesc {
       return RAPIER.ColliderDesc.ball(object.radius);
     case "cylinder":
       return RAPIER.ColliderDesc.cylinder(object.height / 2, object.radius);
+    case "track": {
+      // Two vertices per point, one on each side, and two triangles between neighbours.
+      const z = object.width / 2;
+      const vertices = object.profile.flatMap(([x, y]) => [x, y, z, x, y, -z]);
+      const triangles = object.profile.slice(1).flatMap((_, i) => {
+        const a = 2 * i;
+        return [a, a + 2, a + 1, a + 1, a + 2, a + 3];
+      });
+      // Without the flag a ball catches on the edges between the triangles as well.
+      return RAPIER.ColliderDesc.trimesh(
+        new Float32Array(vertices),
+        new Uint32Array(triangles),
+        RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES,
+      );
+    }
   }
 }
 

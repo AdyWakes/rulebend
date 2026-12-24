@@ -188,6 +188,8 @@ Compare the engine with the exact formula. Pass means within 2%.
 
 If one fails, fix the step size or setup. Do not loosen the test.
 
+`tests/unit/accuracy.test.ts` runs every line 16 times from slightly different starts and prints the worst one, so no line can pass by lucky timing. Limits 7 and 8 in section 14 say where 2% cannot be reached.
+
 ---
 
 ## 8. Making it look real
@@ -346,6 +348,27 @@ Rapier puts anything slower than about 0.1 m/s to sleep after half a second, eve
 
 **Limit 5: a cylinder on its side rolls away by itself. Not solved, fix before prompt C6.**
 On flat ground with no wind, a parked drum speeds itself up to about 0.63 m/s and rolls 33 m in a minute. A rough test car on four cylinder wheels rolled 62 m. This happened with sleeping on as well, except for a single parked drum. Balls and boxes are fine. A standing drum is too, but one placed exactly above the centre of the floor hops 18 mm in the first second. The likely cause is that Rapier reuses old contact points until a shape has turned 1°, so the ground pushes slightly behind the centre. Until this is fixed, do not put a lying drum in a mission.
+
+**Limit 6: balls catch on the joints between boxes, so build curves as one `track`.**
+A hollow ball on a hill made of boxes lost 14 to 84% of its jump, at random, because it hit the hidden edge of the next box. Missions 7 and 8 must use the object type `track` for the hill and the curved entry. It is one smooth surface, with Rapier's fix for inner edges switched on. Turn the curve by at most about 0.25° per point.
+`world.ts` also sets `maxCcdSubsteps` to 2. With Rapier's default of 1, a ball that moves more than a quarter of its radius per step (7.5 m/s for a 0.25 m ball) was held back in the curve. Its energy came out up to 64% too low or 28% too high. Keep that line.
+
+**Limit 7: a bounce can start a few centimetres too low. Not solved.**
+The ball sinks into the floor for part of a step before it bounces, by up to 6 cm in the worst case measured. The speed after the bounce is right, but the height is short by up to that much. After a high bounce this is little, after a low one it is a lot. Worst error for a 0.15 m ball:
+
+| Bounciness | 5 m drop, Earth | 2 m drop, Earth | 5 m drop, gravity 25 |
+|---|---|---|---|
+| 0.8 | 0.8% | 1.6% | 1.2% |
+| 0.7 | 1.0% | 2.1% | 1.7% |
+| 0.5 | 2.1% | 5.0% | 3.5% |
+| 0.2 | 13% | 35% | 22% |
+
+Mission 3 uses 0.78 to 0.89 and is fine. Do not design a mission around the exact height of a weak bounce.
+
+**Limit 8: a jump can start one step late. Not solved.**
+The end of a ramp holds an object until the next step, up to 1/120 s too long. Measured from the end of the lip, a jump shaped like mission 7 (20° lip) lands within about 3% of the formula, short or long. A fast spinning ball also loses a little: at gravity 25 the 0.25 m ball jumps up to 3.6% short, and at 15 up to 2.5%. So the accuracy test uses that ball only up to Earth gravity, and a 0.5 m ball for the whole slider. With the same start, that ball's longest and shortest jump between gravity 0.1 and 25 differ by up to 2.02%. Give every landing zone more room than this.
+
+Limits 3, 7 and 8 all come from the step of 1/120 s. In a trial with 1/240 s, the 0.25 m ball stayed within 1.2% at every gravity. That would double the physics work per second.
 
 **Direction rule: gravity angle is positive towards +x.**
 0° is straight down, 90° pulls along +x and -90° along -x.
