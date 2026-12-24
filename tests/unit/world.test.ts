@@ -230,11 +230,11 @@ describe("objects at rest", () => {
 });
 
 describe("very slow movement never freezes", () => {
-  const shapes: MissionObject[] = [
+  const shapes = [
     { id: "ball", type: "ball", position: [0, 0, 0], radius: 0.25, mass: 7 },
     { id: "crate", type: "box", position: [3, 0, 0], size: [1, 1, 1], mass: 60 },
     { id: "drum", type: "cylinder", position: [6, 0, 0], radius: 0.3, height: 0.9, mass: 20 },
-  ];
+  ] satisfies MissionObject[];
 
   it.each([0.1, 0.2])("objects dropped at gravity %d fall by the formula for 10 seconds", (gravity) => {
     const world = create(shapes, { gravity, airDensity: 0 });

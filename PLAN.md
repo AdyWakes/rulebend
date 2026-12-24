@@ -90,6 +90,9 @@ Numbers are starting values from the formulas. The mission tester (section 6) mu
 - The winning range should cover roughly 4% to 25% of the slider. Smaller is annoying, larger is luck.
 - The goal must be readable from the scene in 3 seconds: a painted line, a flag, a glowing zone.
 - A failed run must show *how close* you were ("4.2 m short").
+- No loose cylinders, such as drums. They roll away by themselves, see limit 5 in section 14.
+- Curved ramps and hills are one smooth collider (object type `track`), never boxes joined together. See limit 6.
+- Mission 7's landing zone must allow for the measured landing scatter: from 1.5% short to 2.6% long of the formula, measured from the end of the lip. See limit 8.
 
 ---
 
@@ -114,6 +117,7 @@ src/
     world.ts       builds a world from a mission
     forces.ts      drag and wind
     params.ts      slider definitions, steps, limits
+    car.ts         the car: body, wheels, hinges and motor
     runner.ts      fixed-step loop, pass or fail
   missions/    one data file per mission
   render/      scene, lighting, materials, effects, camera
@@ -137,6 +141,9 @@ CREDITS.md     source and licence of every asset
 
 **The car**
 - Four real wheel colliders on hinge joints with a simple box body, so friction and bounciness affect it naturally.
+- The wheels collide as balls, because cylinders roll away by themselves. Limit 5 in section 14 has the comparison. The picture still shows normal wheels.
+- A ball reaches 23 cm past the side of the body. Keep crates, walls and glass at least 25 cm away from the sides of the car's path.
+- 1000 kg in total: 920 kg body, four wheels of 20 kg. The motor pushes steadily up to 20 m/s.
 - Do not use a raycast vehicle controller. Its suspension behaves oddly at zero gravity and ignores the bounciness slider.
 - Launch it by setting its speed on the first step.
 
@@ -346,11 +353,22 @@ Rapier puts anything slower than about 0.1 m/s to sleep after half a second, eve
 - Once settled, crates and drums still creep a little. On flat ground nothing moved more than 0.9 mm in a minute, and the worst was the top of a stack of four crates. On a 20° slope a crate crept 0.2 mm and a standing drum about 2 mm. Balls did not move. So let `staysStill` checks ignore a few millimetres.
 - 40 objects take about 0.2 ms per step on the laptop. 60 fps needs four steps per frame, so 0.8 to 0.9 ms of the 16.7 ms available.
 
-**Limit 5: a cylinder on its side rolls away by itself. Not solved, fix before prompt C6.**
-On flat ground with no wind, a parked drum speeds itself up to about 1.3 m/s and rolls 52 to 58 m in a minute. A rough test car on four cylinder wheels rolled 64 m. The shorter step made this worse: with 1/120 s the drum reached half that speed. This happens with sleeping on as well. Balls and boxes are fine. A standing drum is too, but one placed exactly on the floor and exactly above its centre can hop 54 mm in the first second. Starting it 0.1 mm higher prevents that. The likely cause is that Rapier reuses old contact points until a shape has turned 1°, so the ground pushes slightly behind the centre. Until this is fixed, do not put a lying drum in a mission.
+**Limit 5: a cylinder on its side rolls away by itself. Avoided, not fixed.**
+Missions must not use loose cylinders, and the car's wheels collide as balls. So it needs no general fix.
+On flat ground with no wind, a parked drum speeds itself up to about 1.3 m/s and rolls 52 to 58 m in a minute. A rough test car on four cylinder wheels rolled 64 m. The shorter step made this worse: with 1/120 s the drum reached half that speed. This happens with sleeping on as well. Balls and boxes are fine. A standing drum is too, but one placed exactly on the floor and exactly above its centre can hop 54 mm in the first second. Starting it 0.1 mm higher prevents that. The likely cause is that Rapier reuses old contact points until a shape has turned 1°, so the ground pushes slightly behind the centre.
+Rounding the edges does not help. Prompt C6 compared wheel shapes on a simple test car, the same in everything but the shape. Each number is the worst of 16 runs:
+
+| Wheel shape | Drift, parked for 60 s | Off a straight line after 30 m, at 5 and 16 m/s | Stopping distance with locked wheels, against v² / (2 μ g) |
+|---|---|---|---|
+| Ball | 0.1 mm | 2 mm, 1 mm | within 0.1% |
+| Cylinder | 84 m | 16 cm, 30 cm | up to 33% off |
+| Cylinder, edges rounded by 1 cm | 116 m | 15 cm, 43 cm | within 1.0% |
+| Rounded by 3 cm | 100 m | 14 cm, 100 cm | within 1.6% |
+| Rounded by 6 cm | 104 m | 9 cm, 57 cm | up to 3.5% off |
+| Rounded by 8.9 cm | 103 m | 11 cm, 90 cm | up to 6.3% off |
 
 **Limit 6: balls catch on the joints between boxes, so build curves as one `track`.**
-A hollow ball on a hill made of boxes lost 8 to 74% of its jump, at random, because it hit the hidden edge of the next box. Missions 7 and 8 must use the object type `track` for the hill and the curved entry. It is one smooth surface, with Rapier's fix for inner edges switched on. Turn the curve by at most about 0.25° per point.
+A hollow ball on a hill made of boxes lost 8 to 74% of its jump, at random, because it hit the hidden edge of the next box. Every curved ramp or hill must be one smooth collider, never joined boxes: use the object type `track`, for example for the hill in mission 7 and the curved entry in mission 8. It is one smooth surface, with Rapier's fix for inner edges switched on. Turn the curve by at most about 0.25° per point.
 `world.ts` also sets `maxCcdSubsteps` to 2. With Rapier's default of 1, a ball that moves more than a quarter of its radius per step (15 m/s for a 0.25 m ball, 6 m/s for a 0.1 m ball) is held back in the curve. A 0.1 m ball lost up to 44% of its energy. Keep that line.
 
 **Limit 7: a bounce can start a few centimetres too low. Not solved.**
@@ -366,7 +384,10 @@ The ball sinks into the floor for part of a step before it bounces, by up to 4.5
 Mission 3 uses 0.78 to 0.89 and is fine. Do not design a mission around the exact height of a weak bounce.
 
 **Limit 8: a jump can start one step late. Not solved.**
-The end of a ramp holds an object until the next step, up to 1/240 s too long. Measured from the end of the lip, a jump shaped like mission 7 (20° lip) lands between 1.5% short and 2.6% long. Measured from the point where the ball really takes off, it is within 2% at every gravity: up to 1.9% short from a 20° lip and 1.0% from the 40° lip in the accuracy test. With the same start, the longest and shortest jump between gravity 0.1 and 25 differ by up to 2.5%. Give every landing zone more room than this.
+The end of a ramp holds an object until the next step, up to 1/240 s too long. Measured from the end of the lip, a jump shaped like mission 7 (20° lip) lands between 1.5% short and 2.6% long. Measured from the point where the ball really takes off, it is within 2% at every gravity: up to 1.9% short from a 20° lip and 1.0% from the 40° lip in the accuracy test. With the same start, the longest and shortest jump between gravity 0.1 and 25 differ by up to 2.5%. Give every landing zone more room than this, above all the one in mission 7.
+
+**Limit 9: a flat hit between wide faces can bounce back too fast. Not solved.**
+Rapier works out bounciness one contact point after the other, so a face that hits flat with all its corners comes back at the wrong speed, with spin ([Rapier issue 1089](https://github.com/dimforge/rapier/issues/1089), open). At bounciness 0.95 a box of 4 x 1.2 x 1.7 m hit a wall and came back 16 to 22% faster than it arrived, instead of 5% slower. The car gained up to 25% energy in such a hit. Balls are right, and the car landing on its wheels stays within about 2%. No setting changes it. It never builds up: the car lost energy overall in every 20 second crash test, also at zero gravity. Do not design a mission around how far a crate or the car's body bounces back.
 
 Limits 3, 7 and 8 all come from the length of the step. We went from 1/120 s to 1/240 s because of them. It doubled the fastest roll and cut most bounce and jump errors, for twice the physics work per second. It made limits 4 (creep) and 5 (rolling drums) worse.
 

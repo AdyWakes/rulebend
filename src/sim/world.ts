@@ -1,4 +1,5 @@
 import RAPIER from "@dimforge/rapier3d-deterministic-compat";
+import { CAR, addCar, carIds, type CarOptions } from "./car.ts";
 import { applyDrag, type Drag } from "./forces.ts";
 import { toValue, type Settings } from "./params.ts";
 import { FIXED_STEP } from "./runner.ts";
@@ -57,6 +58,16 @@ export type MissionObject = ObjectBase &
         readonly width: number;
         readonly mass?: never;
       }
+    /**
+     * A box body on four wheels, facing +x, always the same size and weight. `position` is the
+     * middle of the body, which is `CAR.rideHeight` above the ground. Drag acts on the body.
+     */
+    | ({
+        readonly type: "car";
+        readonly mass?: never;
+        readonly velocity?: never;
+        readonly fast?: never;
+      } & CarOptions)
   );
 
 export interface Mission {
@@ -90,16 +101,20 @@ export class SimWorld {
     return this.#physics;
   }
 
-  /** Every object by id, in mission order. `reset` replaces them, so do not hold on to them. */
+  /**
+   * Every object by id, in mission order. A car's four wheels follow it under the names in
+   * `carIds`. `reset` replaces them all, so do not hold on to them.
+   */
   get bodies(): ReadonlyMap<string, RAPIER.RigidBody> {
     return this.#bodies;
   }
 
   /** Advances by exactly one fixed step. */
   step(): void {
-    for (const { id, mass, drag } of this.#mission.objects) {
-      const body = this.#bodies.get(id);
-      if (body && drag && mass !== undefined) applyDrag(body, drag, mass, this.#values.air);
+    for (const object of this.#mission.objects) {
+      const body = this.#bodies.get(object.id);
+      const mass = object.type === "car" ? CAR.bodyMass : object.mass;
+      if (body && object.drag && mass !== undefined) applyDrag(body, object.drag, mass, this.#values.air);
     }
     this.#physics.step();
   }
@@ -139,7 +154,7 @@ function build(
 ): [RAPIER.World, ReadonlyMap<string, RAPIER.RigidBody>] {
   // Everything that can throw comes before the world exists, so nothing is left unfreed.
   const ids = new Set<string>();
-  for (const { id } of objects) {
+  for (const id of objects.flatMap(({ id, type }) => (type === "car" ? carIds(id) : id))) {
     if (ids.has(id)) throw new Error(`Two objects have the id "${id}"`);
     ids.add(id);
   }
@@ -153,15 +168,24 @@ function build(
 
   // Always in mission order, because Rapier's result depends on the order of creation.
   const bodies = new Map<string, RAPIER.RigidBody>();
-  for (const object of objects) {
-    const body = physics.createRigidBody(bodyDesc(object));
-    // Both sides of a contact always hold the slider value, and Min returns one of the two
-    // unchanged. So the value used in the contact is exactly the slider value.
-    const collider = colliderDesc(object)
+  // Both sides of a contact always hold the slider value, and Min returns one of the two
+  // unchanged. So the value used in the contact is exactly the slider value.
+  const addCollider = (desc: RAPIER.ColliderDesc, body: RAPIER.RigidBody) => {
+    desc
       .setFriction(friction)
       .setRestitution(bounciness)
       .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min)
       .setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);
+    physics.createCollider(desc, body);
+  };
+  for (const object of objects) {
+    if (object.type === "car") {
+      const parts = addCar(physics, object.position, unitRotation(object), object, addCollider);
+      carIds(object.id).forEach((id, i) => bodies.set(id, parts[i]!));
+      continue;
+    }
+    const body = physics.createRigidBody(bodyDesc(object));
+    const collider = colliderDesc(object);
     if (object.type === "ball" && object.hollow && object.mass !== undefined) {
       const inertia = (2 / 3) * object.mass * object.radius * object.radius;
       collider.setMassProperties(
@@ -173,32 +197,32 @@ function build(
     } else if (object.mass !== undefined) {
       collider.setMass(object.mass);
     }
-    physics.createCollider(collider, body);
+    addCollider(collider, body);
     bodies.set(object.id, body);
   }
   return [physics, bodies];
 }
 
+/** Rapier bends the shape if the length is not exactly 1, and typed digits are rounded. */
+function unitRotation({ rotation: [x, y, z, w] = [0, 0, 0, 1] }: MissionObject): RAPIER.Rotation {
+  const length = Math.sqrt(x * x + y * y + z * z + w * w);
+  return { x: x / length, y: y / length, z: z / length, w: w / length };
+}
+
 function bodyDesc(object: MissionObject): RAPIER.RigidBodyDesc {
-  const { position, rotation, mass, velocity, fast = false } = object;
+  const { position, mass, velocity, fast = false } = object;
   // Rapier puts anything slower than about 0.1 m/s to sleep after half a second, even a ball
   // that has just begun to fall in low gravity, which then hangs in the air. So nothing sleeps.
   const desc =
     mass === undefined
       ? RAPIER.RigidBodyDesc.fixed()
       : RAPIER.RigidBodyDesc.dynamic().setCanSleep(false);
-  desc.setTranslation(...position).setCcdEnabled(fast);
-  if (rotation) {
-    // Rapier bends the shape if the length is not exactly 1, and typed digits are rounded.
-    const [x, y, z, w] = rotation;
-    const length = Math.sqrt(x * x + y * y + z * z + w * w);
-    desc.setRotation({ x: x / length, y: y / length, z: z / length, w: w / length });
-  }
+  desc.setTranslation(...position).setRotation(unitRotation(object)).setCcdEnabled(fast);
   if (velocity) desc.setLinvel(...velocity);
   return desc;
 }
 
-function colliderDesc(object: MissionObject): RAPIER.ColliderDesc {
+function colliderDesc(object: Exclude<MissionObject, { type: "car" }>): RAPIER.ColliderDesc {
   switch (object.type) {
     case "box": {
       const [x, y, z] = object.size;

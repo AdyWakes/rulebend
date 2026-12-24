@@ -42,7 +42,7 @@ export const COS_20 = 0.9396926207859084;
 
 export const floor: MissionObject = { id: "floor", type: "box", position: [0, -0.5, 0], size: [200, 1, 200] };
 
-/** A bit of everything: a stack, a slope, fast objects, spinning, and hits between them. */
+/** A bit of everything: a stack, a slope, fast objects, spinning, a car, and hits between them. */
 export const busyYard: Mission = {
   objects: [
     floor,
@@ -53,6 +53,7 @@ export const busyYard: Mission = {
     { id: "ball", type: "ball", position: [-8, 1, 0.2], radius: 0.25, mass: 7, velocity: [14, 2, 0], fast: true },
     { id: "drum", type: "cylinder", position: [6, 4, 0.5], radius: 0.3, height: 0.9, mass: 20 },
     { id: "slider", type: "box", position: [0, 0.2, 6], size: [1, 0.4, 1], mass: 10, velocity: [9, 0, -5] },
+    { id: "car", type: "car", position: [-9, 0.8, -2], rotation: [0, -0.17364817766693033, 0, 0.984807753012208], launchSpeed: 9, motorForce: 2000 },
   ],
 };
 
