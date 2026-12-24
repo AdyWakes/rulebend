@@ -1,12 +1,13 @@
 /*
- * Reads the camera of mission 2 out of the running game, so that Blender can use the same one.
+ * Reads the cameras of mission 2 out of the running game, so that Blender can use the same ones:
+ * one for each shape of window.
  * It catches the matrices on their way to the graphics card, so nothing is worked out twice.
  *
  *   npm run build
  *   node art/tools/game-camera.mjs
  *
- * Writes art/tools/game_camera.json, and art/reference/browser_mission2.png without the text and
- * the controls, which is what the GAME camera has to match.
+ * Writes art/tools/game_camera.json, and for each camera a picture of the browser without the
+ * text and the controls (art/reference/browser_*.png), and one with them (test-results/).
  */
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -14,14 +15,14 @@ import { chromium } from "@playwright/test";
 import mission from "../../src/missions/on-the-line.ts";
 import { CAR } from "../../src/sim/car.ts";
 
-const [width, height] = [1920, 1080];
+const SHAPES = { GAME: [1920, 1080], GAME_4X3: [1440, 1080], GAME_9X16: [405, 720] };
 const PORT = 4175;
 
 const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", `${PORT}`, "--strictPort"], { stdio: "ignore" });
 let browser;
 try {
   browser = await chromium.launch({ args: ["--enable-gpu", "--use-angle=default"] });
-  const page = await browser.newPage({ viewport: { width, height } });
+  const page = await browser.newPage();
   await page.addInitScript(() => {
     const names = new WeakMap();
     window.matrices = {};
@@ -49,25 +50,22 @@ try {
     }
   }
   await page.locator("#go:enabled").waitFor();
-  await page.waitForTimeout(1000);
-  const { projectionMatrix: projection, viewMatrix: view } = await page.evaluate(() => window.matrices);
-  if (!projection || !view) throw new Error("the game sent no camera to the graphics card");
-  await page.addStyleTag({ content: "#app > :not(canvas) { visibility: hidden !important }" });
-  await page.screenshot({ path: "art/reference/browser_mission2.png" });
-
+  const cameras = {};
+  for (const [name, [width, height]] of Object.entries(SHAPES)) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(800);
+    const { projectionMatrix: projection, viewMatrix: view } = await page.evaluate(() => window.matrices);
+    if (!projection || !view) throw new Error("the game sent no camera to the graphics card");
+    cameras[name] = { width, height, view, projection };
+    await page.screenshot({ path: `test-results/with_text_${name.toLowerCase()}.png` });
+    const hidden = await page.addStyleTag({ content: "#app > :not(canvas) { visibility: hidden !important }" });
+    await page.screenshot({ path: `art/reference/browser_${name.toLowerCase()}.png` });
+    await hidden.evaluate((style) => style.remove());
+  }
+  const note = "Made by art/tools/game-camera.mjs. Matrices as in Three.js: column by column, y is up.";
   const car = mission.objects.find(({ id }) => id === "car");
-  const data = {
-    note: "Made by art/tools/game-camera.mjs. Matrices as in Three.js: column by column, y is up.",
-    width,
-    height,
-    view,
-    projection,
-    car: { position: car.position, ...CAR },
-    paint: mission.look.paint,
-    ruler: mission.look.rulers[0],
-  };
+  const data = { note, cameras, car: { position: car.position, ...CAR }, paint: mission.look.paint, ruler: mission.look.rulers[0] };
   writeFileSync("art/tools/game_camera.json", `${JSON.stringify(data, null, 2)}\n`);
-  console.log(JSON.stringify({ view, projection }));
 } finally {
   await browser?.close();
   server.kill();

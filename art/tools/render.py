@@ -29,6 +29,9 @@ scene.cycles.device = "GPU" if any(device.use for device in prefs.devices) else 
 
 for name in names or cameras:
     scene.camera = cameras[name]
+    # The cameras of other window shapes know their shape.
+    aspect = cameras[name].get("aspect")
+    scene.render.resolution_x = round(int(height) * aspect) if aspect else int(width)
     path = scene.render.filepath = os.path.join(folder, f"{label}{name.lower()}.png")
     start = time.time()
     try:
@@ -39,4 +42,4 @@ for name in names or cameras:
         print(f"DONE the GPU failed, so the CPU takes over: {error}")  # usually its 4 GB are full
         scene.cycles.device = "CPU"
         bpy.ops.render.render(write_still=True)
-    print(f"DONE {name} {width}x{height}, {samples} samples, {scene.cycles.device}, {time.time() - start:.1f} s: {path}")
+    print(f"DONE {name} {scene.render.resolution_x}x{height}, {samples} samples, {scene.cycles.device}, {time.time() - start:.1f} s: {path}")

@@ -1,7 +1,7 @@
-"""Sets the GAME camera to the camera of mission 2 in the browser.
+"""Sets the GAME cameras to the cameras of mission 2 in the browser, one for each window shape.
 
 Run `node art/tools/game-camera.mjs` first. It writes game_camera.json out of the running game.
-Then, with art/source/lab.blend open, run this file in Blender. It changes nothing but GAME.
+Then, with art/source/lab.blend open, run this file in Blender. It changes nothing but these cameras.
 """
 import json
 import os
@@ -18,10 +18,20 @@ def by_columns(numbers):
 
 def apply(folder):
     with open(os.path.join(folder, "game_camera.json"), encoding="utf-8") as file:
-        data = json.load(file)
+        cameras = json.load(file)["cameras"]
+    return {name: apply_one(name, data) for name, data in cameras.items()}
+
+
+def apply_one(name, data):
     view, projection = by_columns(data["view"]), by_columns(data["projection"])
     aspect = data["width"] / data["height"]
-    camera = bpy.data.objects["GAME"]
+    camera = bpy.data.objects.get(name)
+    if not camera:
+        camera = bpy.data.objects.new(name, bpy.data.cameras.new(name))
+        bpy.data.collections["CAMERAS"].objects.link(camera)
+        camera.data.clip_start, camera.data.clip_end = 0.05, 300
+    if name != "GAME":
+        camera["aspect"] = aspect
     camera.matrix_world = Y_UP_TO_Z_UP @ view.inverted()
     lens = camera.data
     lens.sensor_fit = "HORIZONTAL"

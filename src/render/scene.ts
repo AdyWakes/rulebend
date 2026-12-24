@@ -4,6 +4,7 @@ import type { GameMission, Paint, Target } from "../sim/mission.ts";
 import type { Recording, Runner } from "../sim/runner.ts";
 import { stepsIn } from "../sim/step.ts";
 import type { MissionObject, Vec3 } from "../sim/world.ts";
+import { HALL_CAMERAS, standInHall, type HallCamera } from "./cameras.ts";
 import { carBody, carWheel } from "./car.ts";
 import { COLORS } from "./colors.ts";
 import { frame, type Area, type Box } from "./framing.ts";
@@ -16,12 +17,14 @@ type Solid = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 /** After the result the path goes on for that many seconds, for example until the ball hits the wall. */
 const PATH_AFTER_RESULT = 0.5;
 const FLASH_SECONDS = 1.2;
+/** The lens of the missions that are not in the hall yet. */
+const FOV = 28;
 
 /** Everything that is drawn. It only looks at the runner, and never changes anything in it. */
 export class Scene {
   readonly #renderer: THREE.WebGLRenderer;
   readonly #canvas: HTMLCanvasElement;
-  readonly #camera = new THREE.PerspectiveCamera(28, 1, 0.5, 2000);
+  readonly #camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 2000);
   readonly #calm = matchMedia("(prefers-reduced-motion: reduce)");
   #stage: Stage | undefined;
   #free: Area = { left: 0, top: 0, width: 1, height: 1 };
@@ -75,24 +78,35 @@ export class Scene {
     if (!this.#stage) return;
     const { width, height } = this.#free;
     if (!(width > 0 && height > 0)) return;
+    const { clientWidth, clientHeight } = this.#canvas;
+    const canvas = { width: clientWidth, height: clientHeight };
+    const { hall } = this.#stage;
+    if (hall) standInHall(this.#camera, hall, this.#stage.furthest, this.#free, canvas);
+    else this.#aimAtBox(this.#stage.box, canvas);
+    this.#camera.updateMatrixWorld();
+    this.#stage.resizeRulers(this.#camera, clientWidth, clientHeight);
+  }
+
+  #aimAtBox(box: Box, canvas: { width: number; height: number }): void {
+    const { width, height } = this.#free;
     // From the side heights and distances are easiest to judge. On a phone that would make a long
     // yard tiny, so there it is seen more along its length.
-    const { x, y } = this.#stage.box;
+    const { x, y } = box;
     const fits = Math.min(1, width / height / ((x[1] - x[0]) / (y[1] - y[0] + 4)));
     const turn = THREE.MathUtils.degToRad(-10 - 65 * (1 - fits) ** 2);
     const tilt = THREE.MathUtils.degToRad(12 + 16 * (1 - fits) ** 2);
     this.#camera.position.set(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt));
     this.#camera.lookAt(0, 0, 0);
-    const { clientWidth, clientHeight } = this.#canvas;
-    frame(this.#camera, this.#stage.box, this.#free, { width: clientWidth, height: clientHeight });
-    this.#camera.updateMatrixWorld();
-    this.#stage.resizeRulers(this.#camera, clientWidth, clientHeight);
+    this.#camera.fov = FOV;
+    frame(this.#camera, box, this.#free, canvas);
   }
 }
 
 /** The picture of one mission. */
 class Stage {
   readonly scene = new THREE.Scene();
+  /** Set if the mission is seen from inside the hall. */
+  readonly hall: HallCamera | undefined;
   readonly #runner: Runner;
   readonly #solids = new Map<string, Solid>();
   readonly #rulers: readonly RulerLine[];
@@ -119,6 +133,7 @@ class Stage {
   constructor(mission: GameMission, runner: Runner) {
     this.#runner = runner;
     this.#target = mission.target;
+    this.hall = HALL_CAMERAS[mission.id];
     const { from, to } = targetRange(mission);
     this.#ends = [from, to];
     const { look } = mission;
@@ -159,6 +174,10 @@ class Stage {
     if (!this.#furthest) return this.#view;
     const [px, py] = this.#furthest;
     return { x: [Math.min(x[0], px), Math.max(x[1], px)], y: [y[0], Math.max(y[1], py)], z };
+  }
+
+  get furthest(): Vec3 | undefined {
+    return this.#furthest;
   }
 
   resizeRulers(camera: THREE.PerspectiveCamera, width: number, height: number): void {
