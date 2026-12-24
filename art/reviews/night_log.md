@@ -131,3 +131,26 @@ made the streaks in rounds 1 and 2. Repaired, checked with numbers, round 3 rend
 - The wheels are in lab.blend for now. car.blend starts with G6. The grey car body only got wheel arches.
 
 **Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (31.3s); ALL GREEN
+
+## G10 Launcher: done
+
+**Facts about real sled launchers:** crash labs pull a sled on two rails with a steel cable; rails stand on plates that
+are bolted into the slab; the front end has hydraulic shock absorbers; only the wheel path on the rail stays bright;
+grease and dust collect at the rail foot and around the drum.
+
+**Done:** 9 m of twin rails (0.9 m apart) from three bars with fish plates, cross plates with floor bolts and clips,
+front beam, two shock absorbers, pulley, cable loop with a twisted look, sled with 8 wheels, braces, striped edges and two
+rubber pads, drive with motor, gearbox, drum guard, cabinet, vents, emergency stop and status lamp.
+`launcher_sled` is its own object. Its origin is the front of the pads at rail height, so its x is the x of the bumper. Its
+furthest point is x = -4.000, measured. 29,998 triangles. New maps: worn paint 1024 (4 maps), hazard 1024, rope 256.
+Whole scene 322,335 triangles, 51 materials.
+
+**Review:** 1) paint without any wear, fan cover like a drawn target, two plates in one place. 2) far too much wear,
+hammered paint. 3) a quarter of the relief, half of the chips: used, but looked after.
+
+**Doubts**
+- From the GAME camera only the last metre of the sled is visible. CLOSE and HERO show more.
+- Stripes are yellow and black as the prompt asks. The yellow is duller than the goal yellow.
+- Python cache files were in the commits of G3 to G9. They are out now and ignored.
+
+**Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (21.4s); ALL GREEN

@@ -507,3 +507,19 @@ def around(turns=1.0, along=1.0):
             a += 2 * math.pi
         return a / (2 * math.pi) * turns, c.z * along
     return uv
+
+
+def worn(name, colour, under="#8F908E", dust="#8A8781", rough=0.0, chips=0.6):
+    """Paint with chips that show grey steel, and a little dust. Both come from one mask."""
+    n = Nodes(name)
+    c = tuple(min(1, v / 0.85) for v in linear(colour))
+    base = n.mix(1, n.tex("worn_color", (0.5, 0.5), colour=True), c, "MULTIPLY")
+    chip, dirt, _ = n.split(n.tex("worn_mask", (0.5, 0.5)))
+    base = n.mix(n.math("MULTIPLY", dirt, 0.14), base, linear(dust))
+    base = n.mix(n.math("MULTIPLY", chip, chips), base, linear(under))
+    paint = n.new("ShaderNodeVertexColor", layer_name="Color")
+    base = n.mix(1, base, paint.outputs[0], "MULTIPLY")
+    _, r, _ = n.split(n.tex("worn_orm", (0.5, 0.5)))
+    if rough:
+        r = n.math("ADD", r, rough, clamp=True)
+    return n.set(Base_Color=base, Roughness=r, Metallic=0.0, Normal=n.normal(n.tex("worn_normal", (0.5, 0.5)), 0.05))
