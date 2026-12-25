@@ -206,3 +206,31 @@ spots like leopard skin; tyre bands at 0.72 m, but the wheels run at 0.76 m. 2) 
 - From straight above, "10 to 12" is measured from the middle of each 9 cm line. The game checks 10.00 and 12.00.
 
 **Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (36.9s); ALL GREEN
+
+## G13 Observation room: done
+
+**Facts about real control rooms:** they are light steel boxes on a platform with large fixed panes; the frames are dark
+so they do not dazzle; walkways are welded from channels with galvanised gratings about 3 to 4 cm apart; railings are 1.1 m
+high with a middle rail and a toe board, and their ends are bent back; steps are about 19 cm high and 25 cm deep, and shoes
+polish their front edge.
+
+**Done:** a room of 6 x 3 m, floor at 2.3 m, behind three panes with a slight green tint. Desk along the window, four
+monitors (two face away, two stand sideways), two chairs, a jacket on one of them, lamp that is still on, half-full mug,
+open notebook, folders, shelf, board with papers, white board with a sketch of the test, door left open. Ceiling panel with
+an area light at 3500 K. Outside: walkway, railing with round corners, stair with 12 steps of 192 mm.
+35,954 triangles in 7 objects, 13 new plain materials (no new textures). Scene 367,277 triangles, 71 materials.
+
+**Review:** 1) everything orange-brown, a chair like a leather sofa, step plates looked out under the stair, hand rail
+ended in the air. 2) lighter and more neutral, a real jacket, deeper stair beams, rail bent back. The ceiling panel
+mirrored in the floor and hid the number 2. 3) the lamp no longer mirrors twice, white board, cables behind the monitors.
+(The first round 2 pictures showed no change, because my edit had a typing error. I rendered them again.)
+
+**Doubts**
+- The light of the room has "visible in reflections" off, since the panel already reflects. That is right for a lamp made
+  of two parts, but G16 must know it.
+- The wall ribs run on under the window and are only covered by the frame. Fine from the hall.
+- The glass is a mix of clear and mirror that glTF does not know. It must become a blended material in G18.
+- The ceiling lights mirror clearly in the glass when seen from close by.
+- The stair and walkway use 18,000 triangles for things 25 m away. If the budget gets tight, a grating picture saves 10,000.
+
+**Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (43.1s); ALL GREEN
