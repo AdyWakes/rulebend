@@ -4,7 +4,7 @@ import sys
 import time
 import bpy
 
-folder, label, width, height, samples, car, *names = sys.argv[sys.argv.index("--") + 1:]
+folder, label, width, height, samples, car, light, *names = sys.argv[sys.argv.index("--") + 1:]
 scene = bpy.context.scene
 
 
@@ -34,6 +34,11 @@ if option:
     place_car(option)
 if extra:
     stripes(bpy.data.materials["car_paint"])
+light = light.removeprefix("light=")
+if light:
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "build"))
+    import g16_light
+    g16_light.apply(light)
 cameras = {o.name: o for o in scene.objects if o.type == "CAMERA"}
 unknown = [name for name in names if name not in cameras]
 if unknown:

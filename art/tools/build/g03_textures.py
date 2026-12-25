@@ -22,7 +22,8 @@ def set_a():
     holes, _ = stamps(n, 4, 700, (0.7, 1.7), 1.3)
     lines = scratches(n, 5, 260, (60, 500))
     tone = 0.020 * clouds + 0.019 * sand + 0.035 * fine * grain - 0.16 * holes + 0.03 * lines
-    warm = 0.006 * noise(n, 6, 1.8, 1, 20)
+    # Concrete drifts between neutral and a little warm, never to blue. It was 0.006 both ways, and the polish made that show.
+    warm = 0.0014 * noise(n, 6, 1.8, 1, 20) + 0.0014
     colour = np.stack([BASE[0] + tone + warm, BASE[1] + tone, BASE[2] + tone - warm], -1)
     save("floor_a_color", colour)
     rough = 0.215 + 0.03 * noise(n, 7, 1.6, 2, 200) + 0.012 * sand + 0.2 * holes + 0.09 * lines

@@ -142,3 +142,33 @@ the air valve, dust on the three cabinets and on the duct, and two lanes where t
 - The see-through marks on the floor lie 0.3 to 1.4 mm above it. In the browser they may flicker from far away and then need a depth offset, like the lane paint.
 - The cleaned lane at the back crosses no cable, but the one in front ends in the empty floor at both sides. That is a soft fade, not a real turn of a machine.
 - The unit, browser and mission tests were not run again on the laptop for G8 and G15, because only art files changed. GitHub ran all of them.
+
+## 5. Prompt G16: reference light (NOT FINISHED)
+
+Stopped at the usage limit after review round 1 of 3. The target pictures do not exist yet, so G17 must not start.
+
+**Three setups** (`g16_three_setups.png`, GAME, 1280x720, 48 samples), measured with `art/tools/measure.mjs`
+
+| Area | Target | Before | A: dimmer per row | B: lamps on or off | C: dimmers for parts of a row | C, round 1 |
+|---|---|---|---|---|---|---|
+| Lane floor | 140 to 155 | 117.4 | 137.7 | 137.2 | 140.8 | 142.1 |
+| Near floor | 105 to 120 | 129.2 | 144.6 | 126.8 | 118.6 | 119.5 |
+| Back wall, middle | 95 to 115 | 145.2 | 143.8 | 112.2 | 111.4 | 112.1 |
+| Roof | 20 to 30 | 25.4 | 29.9 | 26.6 | 26.3 | 26.6 |
+| Car side | 95 to 120 | 65.4 | 78.7 | 98.1 | 95.6 | 96.8 |
+| Yellow zone | 150 or more | 145.5 | 165.5 | 146.4 | 151.6 | 152.5 |
+| Brightest 1%, average | 220 or more | 223.1 | 226.1 | 210.1 | 209.7 | 210.1 |
+
+C is chosen and saved in `lab.blend` (`g16_light.py`): 9 fittings full (5.8 times the G5 light), 6 half (1.4), 52 low (0.3), 49 off. No light was added, no wall was painted.
+
+**Conflict:** the brightest 1% does not fit with the other targets. In the computed mixes, 220 cost about 122 near floor, 116 wall and 94 car side.
+In C 0.37% of the picture (48 samples) reaches 220, and 97% of that is lamps. The search only used the light of the existing fittings.
+
+**Tints:** the blue and orange patches came from `floor_a_color.jpg` and are reduced there. In HERO the spread of red minus blue fell from 7 to 2 (test render).
+A red glow of up to +10 beside the car stays: it is light from the paint, and it is gone when the painted body is hidden.
+
+**Open**
+- In CLOSE the bonnet lost its long lamp reflection. It came from the back row at x = -9 and less. A few of those lamps at a low level may bring it back; not tested.
+- Review rounds 2 and 3, then `target_game.png`, `target_close.png`, `target_hero.png` at 1920x1080 with 512 samples.
+- "Medium High Contrast" from the G16 text is not used: in the computed mixes the roof fell to about 18. The view has no extra contrast look.
+- Tests: typecheck, solve and build pass. Unit tests: 432 of 435 pass, 3 stop at their 5 s time limit (6 did while solve and a render ran beside them). No code of the game changed. The cause is not proven. Browser tests were not run.
