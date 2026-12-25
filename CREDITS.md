@@ -4,8 +4,12 @@ Every asset used in the game, with its source and licence.
 
 | Asset | Author | Source | Licence |
 |---|---|---|---|
+| Rally Car v1, LOD0 (`art/source/import/rally-car-v1-lod0.glb`), one of the two car bases compared in prompt G6 | tevy.dev (no person is named) | https://tevy.dev/models/rally-car | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
-No outside assets yet. The models and textures in `art/` are made for this project by the scripts in
+The licence of the Rally Car was checked on 25 December 2026, on its page and inside the file itself
+("CC0 1.0, https://tevy.dev"). No attribution is required.
+
+All other models and textures in `art/` are made for this project by the scripts in
 `art/tools/build`.
 
 The letters in the art textures and signs are drawn with Inter (SIL Open Font License 1.1), which comes with Blender.

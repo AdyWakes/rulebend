@@ -4,8 +4,36 @@ import sys
 import time
 import bpy
 
-folder, label, width, height, samples, *names = sys.argv[sys.argv.index("--") + 1:]
+folder, label, width, height, samples, car, *names = sys.argv[sys.argv.index("--") + 1:]
 scene = bpy.context.scene
+
+
+def place_car(option):
+    """Shows a car of car.blend instead of the grey box. The wheels in the lab are the same ones."""
+    with bpy.data.libraries.load(os.path.join(os.path.dirname(bpy.data.filepath), "car.blend"), link=False) as (there, here):
+        here.collections = [n for n in there.collections if n.startswith(f"CAR_{option}_") or n == "CAR_CAMERAS"]
+    for collection in here.collections:
+        scene.collection.children.link(collection)
+    bpy.data.objects["block_car"].hide_render = True
+
+
+def stripes(material):
+    """White and black bands by the direction of the reflection. On a smooth surface they run without a kink."""
+    t = material.node_tree
+    t.nodes.clear()
+    where, split, wave = t.nodes.new("ShaderNodeTexCoord"), t.nodes.new("ShaderNodeSeparateXYZ"), t.nodes.new("ShaderNodeMath")
+    sharp, light, out = t.nodes.new("ShaderNodeMath"), t.nodes.new("ShaderNodeEmission"), t.nodes.new("ShaderNodeOutputMaterial")
+    wave.operation, sharp.operation = "PINGPONG", "GREATER_THAN"
+    wave.inputs[1].default_value, sharp.inputs[1].default_value = 0.085, 0.0425
+    for a, b in ((where.outputs["Reflection"], split.inputs[0]), (split.outputs[2], wave.inputs[0]), (wave.outputs[0], sharp.inputs[0]), (sharp.outputs[0], light.inputs[0]), (light.outputs[0], out.inputs[0])):
+        t.links.new(a, b)
+
+
+option, _, extra = car.removeprefix("car=").partition("+")
+if option:
+    place_car(option)
+if extra:
+    stripes(bpy.data.materials["car_paint"])
 cameras = {o.name: o for o in scene.objects if o.type == "CAMERA"}
 unknown = [name for name in names if name not in cameras]
 if unknown:
