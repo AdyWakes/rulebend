@@ -1,7 +1,11 @@
 # G6 Choose the car base
 
+**Chosen on 25 December 2026: B, the new body (`CAR_B_NEW`).** G7 continues with it and starts at the two bad places of the
+striped test: the ridges of the bonnet, and behind the rear wheel below the tail lamp. `CAR_A_RALLY` stays in `car.blend` for
+comparison only and is not used in the game.
+
 Both cars are in `art/source/car.blend`: `CAR_A_RALLY` and `CAR_B_NEW`, with the wheels of G9. Both have the same orange
-paint, glass, rubber and lamps. `lab.blend` was only read. G7 must not start before one is chosen.
+paint, glass, rubber and lamps. `lab.blend` was only read.
 
 To see either car in the lab: `npm run render -- GAME CLOSE --car A` or `--car B`. `--stripes` shows the striped reflection.
 
@@ -69,7 +73,7 @@ Striped reflection (`g6_stripes_*.png`):
 - **A:** long, clean stripes over the bonnet and the middle of the doors. They kink on both front wings, along the sides above
   the wheels and on the thick rear pillars, where the old stripes and mud cut the mesh into small triangles.
 - **B:** clean on doors, roof and sides. They bend sharply at the two ridges of the bonnet and wave behind the rear wheel, below
-  the tail lamp. That is the first work for G7 if B is chosen.
+  the tail lamp. That is the first work for G7.
 
 ## Three review rounds
 
