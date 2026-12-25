@@ -17,7 +17,7 @@ LANE = (-3.0, 2.4)
 CABINETS = (1.20, 2.05, 2.90)  # their middle, see g14_equipment.py
 
 # Every item by name, so that it can be counted and taken away.
-REMOVED = ("cable_ramp_2", "tape_12", "tape_2", "scuff_7")
+REMOVED = ("cable_ramp_2", "tape_12", "tape_2", "scuff_2")
 
 
 def paint(name, rough):
@@ -79,7 +79,7 @@ def on_floor(x, y, turn, z=UP):
 def floor(dull, clean):
     b = Wear("wear_floor", "PROPS_STATIC", 170)
     # The cleaning machine: once along the front, once along the back until it turned before the cables.
-    for name, path in (("pass_a", [(-13.0, -5.9), (-6, -5.5), (0, -5.35), (6, -5.5), (12, -5.4), (17.5, -6.2)]),
+    for name, path in (("pass_a", [(-14.0, -8.2), (-8, -6.6), (-1, -5.6), (5.5, -5.35), (11.5, -6.0), (16.5, -7.8)]),
                        ("pass_b", [(-22.0, 9.1), (-15, 8.95), (-8, 9.05), (-3, 8.95), (0.2, 8.6), (1.9, 7.4), (2.1, 5.9)])):
         line = smooth_path(path)
         rows = []
@@ -96,8 +96,8 @@ def floor(dull, clean):
             a = turn + 2 * math.pi * i / 3
             b.decal(f"tape_{k}", on_floor(x + r * math.cos(a), y + r * math.sin(a), a + math.pi / 2 + rnd.gauss(0, 0.10)), 0.20, 0.050, dull)
             k += 1
-    # Four pieces around the place of a case, next to the way to the door
-    for x, y, turn in ((11.65, 9.02, 0.0), (11.45, 9.24, math.pi / 2), (12.75, 9.00, 0.05), (12.98, 9.22, math.pi / 2)):
+    # Four pieces around the place of a case that stood in front of the walkway.
+    for x, y, turn in ((-3.70, 7.42, 0.0), (-3.90, 7.64, math.pi / 2), (-2.60, 7.40, 0.05), (-2.37, 7.62, math.pi / 2)):
         b.decal(f"tape_{k}", on_floor(x, y, turn + rnd.gauss(0, 0.04)), 0.22, 0.050, dull)
         k += 1
     # Shoes turn at the foot of the stair, at the trolley and behind the first camera.
@@ -105,7 +105,7 @@ def floor(dull, clean):
     for i, (x, y, turn, size) in enumerate(((-9.62, 11.05, 0.2, 0.40), (-9.90, 11.32, 2.9, 0.44), (-10.25, 10.86, 0.7, 0.38), (-10.08, 10.42, 1.9, 0.42), (-10.70, 10.35, 2.4, 0.36),
                                             (5.05, 10.12, 0.1, 0.40), (4.55, 4.75, 1.1, 0.42), (-9.45, 10.40, 1.5, 0.36))):
         b.decal(f"scuff_{i}", on_floor(x, y, turn, UP + 0.0001 * (i + 1)), size, size, dull)
-    b.decal("puddle", on_floor(17.02, 11.64, 0.6), 0.52, 0.52, dull)
+    b.decal("puddle", on_floor(17.02, 11.61, 0.6), 0.50, 0.52, dull)
     return b.done(weighted=False)
 
 
@@ -129,8 +129,10 @@ def above(dull):
     b.strip("duct", [[(x, y, z) for y, z in ring] for x in (59.0, -29.2)], dull)
     for i, x in enumerate(CABINETS):
         b.decal(f"dust_{i}", Matrix.Translation((x, 11.306, 1.9506)), 0.785, 0.570, dull)
-    wall = min(ray((x, 11.5, z), (0, 1, 0)) for x in (16.92, 17.0, 17.08) for z in (0.55, 0.8, 1.05, 1.3))
-    b.decal("streak", Matrix.Translation((17.0, wall - 0.0015, 0.97)) @ Matrix.Rotation(math.pi / 2, 4, "X"), 0.24, 0.88, dull)
+    # The drops fall on the upper edge of the kick plate and run down its face. The wall above lies further back.
+    plate = ray((17.0, 11.5, 0.80), (0, 1, 0))
+    top = next(z / 100 for z in range(90, 143) if ray((17.0, 11.5, z / 100), (0, 1, 0)) > plate + 0.004)
+    b.decal("streak", Matrix.Translation((17.0, plate - 0.0012, top - 0.405)) @ Matrix.Rotation(math.pi / 2, 4, "X"), 0.24, 0.80, dull)
     return b.done(weighted=False)
 
 
@@ -148,7 +150,7 @@ def ray(start, way):
 def ramps():
     """Rubber ramps over the camera cables, where people cross behind the lane."""
     b = Props("cable_ramps", 172)
-    yellow = (1.0, 0.62, 0.10)
+    lid = (0.36, 0.37, 0.37)  # grey: yellow belongs to goals
     for i, (x, y, way) in enumerate(((3.80, 7.85, (-0.70, 3.10)), (8.09, 7.90, (-0.20, 3.40)), (13.10, 7.95, (-0.20, 3.60)))):
         name = f"cable_ramp_{i + 1}"
         Wear.items.append(name)
@@ -159,7 +161,7 @@ def ramps():
         for k in (-1, 0):
             part = across @ Matrix.Translation((0.004 * k, 0, 0.452 * k + 0.002))
             b.prism([(0.150, 0.0), (0.150, 0.007), (0.060, 0.046), (-0.060, 0.046), (-0.150, 0.007), (-0.150, 0.0)], 0.446, "rubber", matrix=part, bevel=0.003, seg=1)
-            b.box((0, 0.0468, 0.223), (0.096, 0.0045, 0.434), "white", bevel=0.0015, seg=1, matrix=part, tint=yellow)
+            b.box((0, 0.0468, 0.223), (0.096, 0.0045, 0.434), "white", bevel=0.0015, seg=1, matrix=part, tint=lid)
             for s in (-1, 1):
                 for j in range(5):  # ribs against slipping
                     b.box((s * 0.104, 0.0285, 0.045 + 0.089 * j), (0.074, 0.006, 0.012), "rubber", rot=(0, 0, -s * 0.409), matrix=part)
@@ -175,23 +177,32 @@ def rag():
     b = Props("trolley_rag", 173)
     path = [(-0.045, 0.8865), (-0.095, 0.892), (-0.150, 0.8875), (-0.200, 0.900), (-0.226, 0.922), (-0.246, 0.916), (-0.262, 0.885), (-0.266, 0.835), (-0.267, 0.780), (-0.264, 0.725), (-0.262, 0.690)]
     bm = bmesh.new()
-    rows, across = [], 13
+    rows, across = [], 21
     for i, (y, z) in enumerate(path):
         t = i / (len(path) - 1)
+        hang = max(0.0, (t - 0.45) / 0.55)
         row = []
         for k in range(across):
             s = k / (across - 1) - 0.5
-            fold = math.sin(s * 15 + 0.9 * t) + 0.5 * math.sin(s * 27 + 2.0 - t)
-            hang = max(0.0, (t - 0.45) / 0.55)
-            narrow = 1 - 0.20 * math.sin(math.pi * min(1, t * 1.25)) - 0.06 * hang
-            row.append(bm.verts.new((-0.205 + s * 0.27 * narrow + 0.030 * t, y - 0.0085 * (fold + 1.5) * hang, z + 0.0045 * (fold + 1.5) * (1 - hang) * (0.15 + t) + (0.035 * s + 0.020 * math.sin(s * 6)) * hang)))
+            # It is bunched on the edge, and opens again below. The folds start there and get wider.
+            wide = 0.30 * (1 - 0.42 * math.exp(-(((t - 0.45) / 0.28) ** 2)))
+            fold = math.sin(s * 19 + 0.6 * math.sin(5 * t)) + 0.55 * math.sin(s * 33 + 2.0 - 1.5 * t)
+            corner = 0.075 * max(0.0, 1 - abs(s - 0.14) * 3.2) + 0.018 * math.sin(s * 7 + 1)
+            row.append(bm.verts.new((-0.205 + s * wide + 0.030 * t + 0.004 * math.sin(s * 40) * hang,
+                                     y - 0.0115 * (fold + 1.55) * min(1, hang * 2.5),
+                                     z + 0.0062 * (fold + 1.55) * (1 - min(1, hang * 2.5)) * (0.35 + t) - corner * hang ** 1.5)))
         rows.append(row)
     for a, c in zip(rows, rows[1:]):
         for k in range(across - 1):
             bm.faces.new((a[k], c[k], c[k + 1], a[k + 1]))
     bm.normal_update()
     bmesh.ops.solidify(bm, geom=list(bm.faces), thickness=0.0022)
-    b.add(bm, "white", tint=(0.62, 0.66, 0.68))
+
+    def grease(v):  # hands and oil leave two dark places
+        d = 0.80 * math.exp(-(((v.x + 0.150) / 0.036) ** 2 + ((v.z - 0.775) / 0.050) ** 2)) + 0.65 * math.exp(-(((v.x + 0.245) / 0.030) ** 2 + ((v.z - 0.725) / 0.034) ** 2))
+        return tuple(c * (1 - min(0.75, d)) for c in (0.36, 0.45, 0.54))
+
+    b.add(bm, "white", tint=grease)
     o = b.done(angle=80)
     o.location, o.rotation_euler = (5.05, 10.75, 0), (0, 0, -0.10)  # as the trolley
     return o

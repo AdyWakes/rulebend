@@ -92,3 +92,53 @@ be seen in both views, only darker. The last pictures of the car are `g8_final_c
 - 23 materials are many for one car. The export should join some of the plain ones.
 - In the browser the glass has to be set up again, because Three.js does not know this shader. The numbers are in `g08_inside.py`.
 - The car in the lab file is still the grey box. The render tool puts the real car in its place, as in G6 and G7.
+
+## The stop
+
+The first order said to stop after 40 turns. I noticed only at reply 52 that the limit was passed, because I had not counted on the way. I stopped there:
+G8 was on the branch but not on main, and G15 existed only as scripts and one texture. The user then allowed up to 25 more turns.
+First G8 went to main after its check, and the G15 drafts were committed so that they could not be lost.
+
+## 4. Prompt G15: signs of use
+
+**Five facts about a real test hall that guided this**
+1. Camera places are marked with cloth tape, about 5 cm wide. When a stand goes, the tape stays and loses pieces.
+2. Rubber soles leave short black arcs where people turn, most of all at the foot of a stair.
+3. A cleaning machine takes the grey film off in a lane of about 80 cm and leaves thin, broken lines of dirt at its sides.
+4. The filter of an air line drips. The drops run down the wall and dry on the floor in rings.
+5. Cables that people cross lie in rubber ramps, about 30 cm wide and 5 cm high, which hold by their own weight.
+
+**What was added, and its cause:** tape where stands and one case stood, two ramps over the camera cables, scuffs and a worn place at the stair, one scuff at the
+trolley and one behind the first camera, a rag over the edge of the trolley, a clipboard with a test list on the control cabinet, streaks and a dried puddle below
+the air valve, dust on the three cabinets and on the duct, and two lanes where the cleaning machine passed.
+
+**10% taken away again:** 35 things were made and 4 are gone (11%): the middle ramp, two pieces of tape and one scuff. The names are in `REMOVED` in `g15_wear.py`.
+
+**Rounds** (GAME, CLOSE, HERO and close views, 1280x720, 128 samples: `g15_round1_*`, `g15_round2_*`, `g15_round3_*`)
+
+| Round | What looked most computer made | Repair |
+|---|---|---|
+| 1 | The dirt beside the cleaned lane was a dark line across the whole of GAME, as if drawn with a ruler | Weaker, broken and wandering, on a wider curve |
+| 1 | The ramps were yellow, and yellow belongs to goals | Grey lids |
+| 1 | The rag looked like a sheet of paper, the drip marks hung in the air in front of the wall | A bunched cloth with folds, drips on the face of the kick plate |
+| 2 | The drip marks still began too high, on the wall above the plate | They start at the upper edge of the plate |
+| 2 | The tape marks of the case were just outside the picture of CLOSE | Moved into it, but this did not help: see the doubts |
+| 2 | The oil on the rag could not be seen | Bigger and darker |
+
+**Checks**
+- Lane: no face of the wear lies between y = -3.0 and 2.4. The numbers, the ruler and the yellow zone are untouched. The build stops if anything is put there.
+- Every field of the atlas is used once, so no view can show the same one twice. The build stops if a name is used twice.
+- New: 2,538 triangles in 5 objects, 2 new materials, one new texture of 2048x2048. No doubled faces, loose points or scales.
+- Full scene with the car, counted in one file (`art/tools/count.py`): **418,781 triangles**, 31,219 below the limit of 450,000. That is car 82,564, wheels 23,916,
+  hall 165,710, equipment 146,433 and lane 158. The earlier sum of parts plus the new pieces gives the same number.
+
+**Doubts**
+- The wear is light on purpose. From GAME one mainly sees the clipboard, the rag, the two ramps and a calmer strip of floor. The tape and scuffs need a closer look.
+- In CLOSE only the edge of the cleaned strip can be seen, and only faintly. The tape of the case is in the frame, but it is thinner than a pixel: the camera
+  is 1.2 m high and 13 m away. I left it so, because anything nearer would lie beside the marks of the lane.
+- The dust on the cabinets and the duct is hardly visible from the three cameras, because they are all lower than those surfaces or far away.
+- The duct dust is one picture stretched over 88 m, so it would look soft from nearby. No planned camera goes there.
+- The atlas is a PNG of 2 MB with its own cover channel. The export has to make it smaller for the 25 MB limit of the first load.
+- The see-through marks on the floor lie 0.3 to 1.4 mm above it. In the browser they may flicker from far away and then need a depth offset, like the lane paint.
+- The cleaned lane at the back crosses no cable, but the one in front ends in the empty floor at both sides. That is a soft fade, not a real turn of a machine.
+- The unit, browser and mission tests were not run again on the laptop for G8 and G15, because only art files changed. GitHub ran all of them.

@@ -42,8 +42,11 @@ def main():
         ends = smooth(x, 0.0, 0.10) * (1 - smooth(x, 0.86, 1.0))
         inside = smooth(y, 0.10, 0.17) * (1 - smooth(y, 0.83, 0.90))
         brush = 0.5 + 0.5 * np.sin(y * 70 + 1.5 * np.sin(x * 40 + i))
-        rim = np.exp(-(((y - 0.085) / 0.018) ** 2)) * (0.6 + 0.4 * cloud) + np.exp(-(((y - 0.915) / 0.018) ** 2)) * (0.45 - 0.4 * cloud)
-        clean, dirt = inside * (0.115 + 0.020 * cloud + 0.025 * brush), 0.20 * np.clip(rim, 0, 1)
+        # The line is broken and wanders, otherwise it looks drawn with a ruler.
+        part = np.repeat(noise((128, 2048), 1505 + i, 1.3, 3, 26)[64:65], 128, 0)
+        sway = 0.022 * np.repeat(noise((128, 2048), 1507 + i, 1.6, 2, 12)[64:65], 128, 0)
+        rim = np.exp(-(((y - 0.115 - sway) / 0.030) ** 2)) * smooth(part, 0.1, 1.6) + np.exp(-(((y - 0.885 - sway) / 0.030) ** 2)) * smooth(-part, 0.3, 1.8)
+        clean, dirt = inside * (0.100 + 0.024 * cloud + 0.020 * brush), 0.085 * np.clip(rim, 0, 1)
         cover = clean + dirt
         colour = (grey("#C9CDCD") * clean[..., None] + grey("#3B3A37") * dirt[..., None]) / np.maximum(cover, 1e-4)[..., None]
         put(name, colour, cover * ends)
