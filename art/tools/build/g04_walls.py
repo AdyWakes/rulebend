@@ -26,11 +26,14 @@ def profile(width):
     return points + [(width / 2, 0)]
 
 
-def strip(points, z0, z1, rows, back=0.03):
-    """A sheet through the points, with its edges bent back."""
+def strip(points, z0, z1, rows, back=0.03, at=None):
+    """A sheet through the points, with its edges bent back. at: one more row at this height."""
     points = [(points[0][0], -back)] + points + [(points[-1][0], -back)]
     bm = bmesh.new()
-    lines = [[bm.verts.new((x, y, z0 + (z1 - z0) * r / rows)) for x, y in points] for r in range(rows + 1)]
+    heights = [z0 + (z1 - z0) * r / rows for r in range(rows + 1)]
+    if at and z0 < at < z1:
+        heights = sorted(heights + [at])
+    lines = [[bm.verts.new((x, y, z)) for x, y in points] for z in heights]
     for a, b in zip(lines, lines[1:]):
         for i in range(len(points) - 1):
             bm.faces.new((a[i], b[i], b[i + 1], a[i + 1]))
@@ -38,6 +41,7 @@ def strip(points, z0, z1, rows, back=0.03):
 
 
 def wall(name, matrix, start, length, mats, ribbed=True, openings=(), seed=1):
+    """The panels are straight along their height, and only `shade` needs rows. It is even above 3.3 m."""
     b = Build(name, "ROOM_STATIC", seed)
     rng = random.Random(seed)
     lower, upper, hole = mats
@@ -50,7 +54,7 @@ def wall(name, matrix, start, length, mats, ribbed=True, openings=(), seed=1):
         parts = [(0.0, open_z[0]), (open_z[1], SPLIT)] if open_z else [(0.0, SPLIT)]
         shade = lambda w: 0.90 + 0.10 * min(1, max(0, (w.z - 1.0) / 1.6))  # hands and dust, lower down
         for z0, z1 in parts:
-            bm = strip(profile(0.994) if ribbed else [(-0.497, 0), (0.497, 0)], z0, z1, 3)
+            bm = strip(profile(0.994) if ribbed else [(-0.497, 0), (0.497, 0)], z0, z1, 3 if open_z else 1, at=None if open_z else SPLIT * 2 / 3)
             b.add(bm, lower if ribbed else upper, place, closed=False, tint=shade, uv=None if ribbed else (lambda c, n: (c.x + 0.5, c.z)))
         bm = strip([(-0.497, 0), (0.497, 0)], SPLIT, 12, 1)
         b.add(bm, upper, place, closed=False, uv=lambda c, n: (c.x + 0.5, c.z))
@@ -74,7 +78,7 @@ def screws(b, matrix, xs, mat):
             for off in (-0.25, 0.25):
                 if WINDOW[0][0] < -(x + off) < WINDOW[0][1] and WINDOW[1][0] < z < WINDOW[1][1] + 0.05:
                     continue
-                b.lathe([(0, 0), (0.012, 0), (0.012, 0.0025), (0.006, 0.006), (0, 0.006)], mat, n=6,
+                b.lathe([(0.012, 0), (0.012, 0.0025), (0.006, 0.006), (0, 0.006)], mat, n=6, closed=False,
                         matrix=matrix @ Matrix.Translation((x + off, 0, z)) @ Matrix.Rotation(-math.pi / 2, 4, "X"))
 
 
@@ -142,9 +146,10 @@ def kick_plates(p):
     return b.done()
 
 
-def h_beam(width=0.3, depth=0.3, flange=0.016, web=0.011, root=0.02):
+def h_beam(width=0.3, depth=0.3, flange=0.016, web=0.011, root=0.02, edge=0.002):
+    """edge: the bevel of the two outer corners, which are the ones that catch the light."""
     w, d, f, t, r = width / 2, depth / 2, flange, web / 2, root
-    quarter = [(w, d), (w, d - f), (t + r, d - f), (t + r * 0.3, d - f - r * 0.3), (t, d - f - r)]
+    quarter = [(w - edge, d), (w, d - edge), (w, d - f), (t + r, d - f), (t, d - f - r)]
     right = quarter + [(x, -y) for x, y in reversed(quarter)]
     return [(x, y) for x, y in right][::-1] + [(-x, y) for x, y in right]
 
@@ -155,24 +160,24 @@ def columns(p):
         for k, x in enumerate(range(-30, 61, 6)):
             x = min(max(x, -29.8), 59.8)
             grime = lambda w: 0.80 + 0.20 * min(1, max(0, w.z / 1.5))
-            b.prism(h_beam(), 12 - 0.055, p["beam"], matrix=Matrix.Translation((x, y, 0.055)), bevel=0.002, seg=1, tint=grime)
-            b.prism([(-0.26, -0.24), (0.26, -0.24), (0.26, 0.2), (-0.26, 0.2)], 0.032, p["concrete"], matrix=Matrix.Translation((x, y, 0)), bevel=0.01, seg=1)
-            b.box((x, y - 0.02, 0.0435), (0.46, 0.38, 0.025), p["beam"], bevel=0.003)
+            b.prism(h_beam(), 12 - 0.055, p["beam"], matrix=Matrix.Translation((x, y, 0.055)), ends=False, tint=grime)  # from the plate into the roof
+            b.prism([(-0.26, -0.24), (0.26, -0.24), (0.26, 0.2), (-0.26, 0.2)], 0.032, p["concrete"], matrix=Matrix.Translation((x, y, 0)), bevel=0.01 if detail else 0, seg=1)
+            b.box((x, y - 0.02, 0.0435), (0.46, 0.38, 0.025), p["beam"], bevel=0.003 if detail else 0, seg=1)
             for sx in (-1, 1):
                 for sy in (-1, 1):
                     at = (x + sx * 0.19, y - 0.02 + sy * 0.10, 0.056)
-                    b.bolt(at, (0, 0, 1), 0.021, p["zinc"], head=0.018)
-                    b.cyl(at, (at[0], at[1], 0.10), 0.010, p["zinc"], n=8)
+                    b.far_bolt(at, (0, 0, 1), 0.021, p["zinc"], head=0.018)
+                    b.lathe([(0.010, 0.02), (0.010, 0.044), (0, 0.044)], p["zinc"], n=6, matrix=Matrix.Translation(at), closed=False)
                 # Weld seams, as the beam stands on its plate.
-                b.cyl((x + sx * 0.012, y - 0.13, 0.058), (x + sx * 0.012, y + 0.13, 0.058), 0.007, p["beam"], n=6)
+                b.cyl((x + sx * 0.012, y - 0.13, 0.058), (x + sx * 0.012, y + 0.13, 0.058), 0.007, p["beam"], n=4)
                 # Edge guards: two angles on the corners that a forklift can hit.
                 fy = y + face * 0.15
                 worn = lambda w: 0.72 + 0.28 * min(1, max(0, (w.z - 0.05) / 0.35))
-                b.box((x + sx * 0.118, fy + face * 0.004, 0.53), (0.075, 0.006, 0.94), p["yellow"], bevel=0.002, tint=worn)
-                b.box((x + sx * 0.1535, fy - face * 0.034, 0.53), (0.006, 0.075, 0.94), p["yellow"], bevel=0.002, tint=worn)
+                b.box((x + sx * 0.118, fy + face * 0.004, 0.53), (0.075, 0.006, 0.94), p["yellow"], bevel=0.002 if detail else 0, seg=1, tint=worn)
+                b.box((x + sx * 0.1535, fy - face * 0.034, 0.53), (0.006, 0.075, 0.94), p["yellow"], bevel=0.002 if detail else 0, seg=1, tint=worn)
                 if detail:
                     for z in (0.18, 0.88):
-                        b.lathe([(0, 0), (0.010, 0), (0.008, 0.005), (0, 0.006)], p["zinc"], n=8,
+                        b.lathe([(0.010, 0), (0.008, 0.005), (0, 0.006)], p["zinc"], n=6, closed=False,
                                 matrix=kit.frame((x + sx * 0.118, fy + face * 0.007, z), (x + sx * 0.118, fy + face, z)))
         b.done()
 

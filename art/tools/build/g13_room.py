@@ -259,18 +259,18 @@ def furniture(p):
 
 
 def grating(b, p, x, y, z, gap=0.042, along="y"):
-    """Bearing bars on edge, with thin rods across them."""
+    """Bearing bars on edge, with thin rods across them. Their ends lie in the frame, and the rods between the bars."""
     (a, c), (e, f) = (x, y) if along == "y" else (y, x)
     n = max(2, round((c - a) / gap))
     for i in range(n + 1):
         k = a + (c - a) * i / n
         lim = ((k - 0.002, k + 0.002), (e, f)) if along == "y" else ((e, f), (k - 0.002, k + 0.002))
-        b.span(lim[0], lim[1], (z - 0.03, z), p["zinc"])
+        b.slat(lim[0], lim[1], (z - 0.03, z), p["zinc"], along)
     rods = max(2, round((f - e) / 0.12))
     for i in range(rods + 1):
         k = e + 0.01 + (f - e - 0.02) * i / rods
         lim = ((a, c), (k - 0.003, k + 0.003)) if along == "y" else ((k - 0.003, k + 0.003), (a, c))
-        b.span(lim[0], lim[1], (z - 0.008, z - 0.001), p["zinc"])
+        b.slat(lim[0], lim[1], (z - 0.008, z - 0.001), p["zinc"], "x" if along == "y" else "y", bottom=False)
 
 
 def outside(p):
@@ -294,13 +294,13 @@ def outside(p):
         b.box((x, out + 0.06, 0.006), (0.18, 0.18, 0.012), p["beam"], bevel=0.003)
         for sx in (-1, 1):
             for sy in (-1, 1):
-                b.bolt((x + sx * 0.065, out + 0.06 + sy * 0.065, 0.012), (0, 0, 1), 0.009, p["zinc"])
+                b.far_bolt((x + sx * 0.065, out + 0.06 + sy * 0.065, 0.012), (0, 0, 1), 0.009, p["zinc"])
         b.tube([(x, out + 0.09, FLOOR - 0.60), (x, out + 0.46, FLOOR - 0.165)], 0.018, p["beam"], n=8)
     for x in (-6, 0):
         b.box((x, 11.63, FLOOR - 0.10), (0.20, 0.045, 0.24), p["beam"], bevel=0.003)
         for sx in (-0.07, 0.07):
             for z in (FLOOR - 0.18, FLOOR - 0.02):
-                b.bolt((x + sx, 11.606, z), (0, -1, 0), 0.009, p["zinc"])
+                b.far_bolt((x + sx, 11.606, z), (0, -1, 0), 0.009, p["zinc"])
 
     # The stair: 12 steps of 192 mm, 250 mm deep, down along the wall.
     rise, go, n = FLOOR / 12, 0.25, 12
@@ -317,7 +317,7 @@ def outside(p):
         b.prism([(q[0], q[1]) for q in outline], 0.008, p["beam"], matrix=Matrix(((1, 0, 0, 0), (0, 0, 1, y), (0, 1, 0, 0), (0, 0, 0, 1))), bevel=0.0015, seg=1)
         b.box((c.x + 0.0, y + 0.004, 0.006), (0.34, 0.12, 0.012), p["beam"], bevel=0.003)
         for s in (-0.12, 0.12):
-            b.bolt((c.x + s, y - 0.030, 0.012), (0, 0, 1), 0.009, p["zinc"])
+            b.far_bolt((c.x + s, y - 0.030, 0.012), (0, 0, 1), 0.009, p["zinc"])
     for i in range(1, n):
         z, x = FLOOR - rise * i, left - go * (i - 1)
         grating(b, p, (x - go - 0.02, x + 0.0), (out + 0.012, wall - 0.012), z, gap=0.045, along="x")
@@ -341,8 +341,8 @@ def outside(p):
         b.cyl((x, y, FLOOR - 0.12), (x, y, FLOOR + 1.10), r, p["teal"], n=12)
         b.box((x, y + 0.008, FLOOR - 0.08), (0.09, 0.012, 0.13), p["teal"], bevel=0.002)
         for z in (FLOOR - 0.12, FLOOR - 0.04):
-            b.bolt((x + 0.030, y + 0.002, z), (0, -1, 0), 0.007, p["zinc"])
-            b.bolt((x - 0.030, y + 0.002, z), (0, -1, 0), 0.007, p["zinc"])
+            b.far_bolt((x + 0.030, y + 0.002, z), (0, -1, 0), 0.007, p["zinc"])
+            b.far_bolt((x - 0.030, y + 0.002, z), (0, -1, 0), 0.007, p["zinc"])
     for t in (0.95, 2.15, 3.35):
         q = down(t, 0)
         b.cyl((q[0], y, q[2] - 0.12), (q[0], y, q[2] + 1.10), r, p["teal"], n=12)

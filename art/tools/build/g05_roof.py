@@ -173,7 +173,7 @@ def fitting(p, name, cover):
     body, half = 0.064, 0.735
     outline = [(-body, 0.045), (-body, 0.075), (-0.045, 0.098), (0.045, 0.098), (body, 0.075), (body, 0.045)]
     along = Matrix(((0, 0, 1, -half), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-    b.prism(outline[::-1], 2 * half, p["pale"], matrix=along)
+    b.prism(outline[::-1], 2 * half, p["pale"], matrix=along, ends=False)  # the caps hide its ends
     bm = bmesh.new()  # the frosted cover: a flat arch
     arc = [(-0.060 * math.cos(math.pi * i / 10), 0.047 - 0.047 * math.sin(math.pi * i / 10) ** 0.7) for i in range(11)]
     lines = [[bm.verts.new((x, y, z)) for y, z in arc] for x in (-half, half)]
@@ -185,10 +185,10 @@ def fitting(p, name, cover):
     b.add(bm, cover, closed=False, uv=lambda c, n: ((c.x + half) / (2 * half), (c.y / 0.060 + 1) / 2))
     cap = [(-0.066, 0.0), (0.066, 0.0), (0.068, 0.078), (0.047, 0.101), (-0.047, 0.101), (-0.068, 0.078)]
     for s in (-1, 1):
-        b.prism(cap, 0.018, p["grey"], matrix=Matrix.Translation((s * (half + 0.006) - 0.009, 0, 0)) @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))), bevel=0.004, seg=1)
+        b.prism(cap, 0.018, p["grey"], matrix=Matrix.Translation((s * (half + 0.006) - 0.009, 0, 0)) @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))))
         b.box((s * 0.52, 0, 0.103), (0.03, 0.05, 0.014), p["zinc"])
-        b.cyl((s * 0.52, 0, 0.105), (s * 0.52, 0, 4.23), 0.0022, p["zinc"], n=4)
-    b.tube([(0.30, 0, 0.095), (0.30, 0, 0.16), (0.42, 0.01, 0.30), (0.505, 0.01, 0.50), (0.512, 0.008, 4.23)], 0.0045, p["plastic"], n=5, smooth=1)
+        b.lathe([(0.0022, 0), (0.0022, 4.125)], p["zinc"], n=3, matrix=Matrix.Translation((s * 0.52, 0, 0.105)), closed=False)
+    b.tube([(0.30, 0, 0.095), (0.30, 0, 0.16), (0.42, 0.01, 0.30), (0.505, 0.01, 0.50), (0.512, 0.008, 4.23)], 0.0045, p["plastic"], n=3)
     return b.done()
 
 

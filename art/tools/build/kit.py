@@ -184,16 +184,19 @@ class Build:
         bm.faces.new(rings[-1])
         self.add(bm, mat, matrix, **more)
 
-    def prism(self, outline, depth, mat, matrix=None, bevel=0.0, seg=2, holes=(), **more):
-        """An outline in x and y, pushed along z from 0 to depth."""
+    def prism(self, outline, depth, mat, matrix=None, bevel=0.0, seg=2, holes=(), ends=True, **more):
+        """An outline in x and y, pushed along z from 0 to depth. ends: False if other parts hide both ends."""
         bm = bmesh.new()
         n = len(outline)
         low = [bm.verts.new((x, y, 0)) for x, y in outline]
         high = [bm.verts.new((x, y, depth)) for x, y in outline]
-        bm.faces.new(low[::-1])
-        bm.faces.new(high)
+        if ends:
+            bm.faces.new(low[::-1])
+            bm.faces.new(high)
         for i in range(n):
             bm.faces.new((low[i], low[(i + 1) % n], high[(i + 1) % n], high[i]))
+        if not ends:
+            more.setdefault("closed", False)
         if bevel:
             bm.normal_update()
             edges = [e for e in bm.edges if e.calc_face_angle(0) > 0.6]
@@ -210,6 +213,25 @@ class Build:
         table = {tuple(round(k, 6) for k in Vector(c)): u for c, u in zip(corners, uv)} if uv else None
         look = (lambda co, n: table[tuple(round(k, 6) for k in co)]) if table else None
         self.add(bm, mat, closed=False, uv=look, **more)
+
+    def slat(self, x, y, z, mat, along="y", bottom=True):
+        """A bar from its limits, without the ends that sit in other parts. bottom: False if nobody can see it from below."""
+        bm = bmesh.new()
+        (a, c), (e, f) = (x, y) if along == "y" else (y, x)
+        ring = [(a, z[0]), (a, z[1]), (c, z[1]), (c, z[0])]
+        put = lambda k, w: bm.verts.new((ring[k][0], w, ring[k][1]) if along == "y" else (w, ring[k][0], ring[k][1]))
+        rows = [[put(k, w) for k in range(4)] for w in (e, f)]
+        for k in range(4 if bottom else 3):
+            q = (rows[0][k], rows[0][(k + 1) % 4], rows[1][(k + 1) % 4], rows[1][k])
+            bm.faces.new(q if along == "y" else q[::-1])
+        self.add(bm, mat, closed=False)
+
+    def far_bolt(self, at, normal, r, mat, head=None):
+        """The outside of `bolt`, for bolts that are never seen from nearby: no hidden faces, six corners."""
+        m = frame(at, Vector(at) + Vector(normal)) @ Matrix.Rotation(self.random.random() * 6, 4, "Z")
+        t, h = r * 0.22, head or r * 0.8
+        self.lathe([(r * 1.55, 0), (r * 1.55, t), (r * 0.9, t)], mat, n=6, matrix=m, closed=False)
+        self.lathe([(r, t), (r * 0.95, t + h), (0, t + h)], mat, n=6, matrix=m, closed=False)
 
     def bolt(self, at, normal, r, mat, washer=True, head=None):
         """A hexagon head on a washer, turned at random as a real one."""
