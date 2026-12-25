@@ -2,6 +2,9 @@
 
 The wheel is built around z (outwards), then turned so that it stands on the right side of the car: the axle
 is y, the outside looks to -y. The origin of every part is the middle of the axle.
+
+G7 made the wheels lighter, from 13,548 to under 6,000 triangles each: fewer steps around, fewer points where the line is
+nearly straight, and nothing inside that no one can see. The outline and the textures did not change.
 """
 import math
 
@@ -17,6 +20,10 @@ OUT = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 HALF = [(0.3200, 0.0), (0.3200, 0.016), (0.3196, 0.036), (0.3188, 0.0565), (0.3120, 0.0585), (0.3105, 0.070), (0.3060, 0.0800), (0.2990, 0.0862),
         (0.2880, 0.0902), (0.2720, 0.0922), (0.2600, 0.0925), (0.2440, 0.0912), (0.2300, 0.0880), (0.2180, 0.0830), (0.2080, 0.0765), (0.2005, 0.0690)]
 PROFILE = [(r, -z) for r, z in HALF[:0:-1]] + HALF
+STEPS = 48  # around the tyre and the rim
+# The points of HALF that the mesh keeps, on the side one sees and on the inner side
+SEEN, HIDDEN = (0, 2, 3, 4, 5, 7, 8, 10, 12, 14, 15), (15, 13, 10, 8, 6, 4, 3)
+MESH = [(HALF[k][0], -HALF[k][1]) for k in HIDDEN] + [HALF[k] for k in SEEN]
 
 
 def lengths():
@@ -43,7 +50,7 @@ def tyre():
     circle = kit.around()
     turn = lambda c, n: circle(c, n)[0]
 
-    b.lathe(PROFILE, mat, n=PITCHES, matrix=OUT, closed=False, uv=lambda c, n: (turn(c, n), v_of[(round(math.hypot(c.x, c.y), 5), round(c.z, 5))]))
+    b.lathe(MESH, mat, n=STEPS, matrix=OUT, closed=False, uv=lambda c, n: (turn(c, n), v_of[(round(math.hypot(c.x, c.y), 5), round(c.z, 5))]))
     # The outer tread blocks. Their tops follow the round shoulder.
     top = [(0.3190, 0.0585), (0.3165, 0.0700), (0.3115, 0.0795), (0.3035, 0.0862), (0.2960, 0.0888)]
     foot = [(0.3110, 0.0585), (0.3095, 0.0700), (0.3050, 0.0785), (0.2980, 0.0845), (0.2940, 0.0872)]
@@ -51,20 +58,20 @@ def tyre():
     bm = bmesh.new()
     angle_of = {}  # the real angle of each corner, so that no block is torn at the seam
     key = lambda c: (round(c.x, 5), round(c.y, 5), round(c.z, 5))
-    for side in (-1, 1):
+    for side, keep in ((-1, (0, 4)), (1, (0, 1, 2, 4))):
         for i in range(PITCHES):
             wide = 0.445 * pitch * (1.0 if i % 3 else 0.93)  # three pitch lengths keep a tyre quiet
             rows = []
             for line, grow in ((top, 0.94), (foot, 1.06)):
                 rows.append([[bm.verts.new((r * math.cos(a), r * math.sin(a), side * z)) for a in
-                              ((i + 0.5 + side * 0.16 * k / 4) * pitch - wide * grow, (i + 0.5 + side * 0.16 * k / 4) * pitch + wide * grow)] for k, (r, z) in enumerate(line)])
+                              ((i + 0.5 + side * 0.16 * k / 4) * pitch - wide * grow, (i + 0.5 + side * 0.16 * k / 4) * pitch + wide * grow)] for k, (r, z) in enumerate(line) if k in keep])
             t, f = rows
             for line in t + f:
                 for v in line:
                     a = math.atan2(v.co.y, v.co.x)
                     angle_of[key(v.co)] = a + 2 * math.pi * round(((i + 0.5) * pitch - a) / (2 * math.pi))
-            faces = [(t[k][0], t[k][1], t[k + 1][1], t[k + 1][0]) for k in range(4)]
-            faces += [(f[k][j], t[k][j], t[k + 1][j], f[k + 1][j]) for k in range(4) for j in (0, 1)]
+            faces = [(t[k][0], t[k][1], t[k + 1][1], t[k + 1][0]) for k in range(len(keep) - 1)]
+            faces += [(f[k][j], t[k][j], t[k + 1][j], f[k + 1][j]) for k in range(len(keep) - 1) for j in (0, 1)]
             faces += [(f[0][0], f[0][1], t[0][1], t[0][0])]
             for q in faces:
                 face = bm.faces.new(q)
@@ -95,27 +102,23 @@ def tyre():
 
 def spoke(b, angle, front, rest):
     #        radius width  face   depth
-    table = [(0.040, 0.054, 0.0500, 0.034), (0.062, 0.042, 0.0510, 0.032), (0.085, 0.033, 0.0520, 0.029), (0.110, 0.0290, 0.0535, 0.026),
-             (0.135, 0.0285, 0.0560, 0.025), (0.158, 0.0315, 0.0600, 0.026), (0.174, 0.0400, 0.0640, 0.030), (0.1845, 0.0560, 0.0670, 0.034), (0.1900, 0.0720, 0.0680, 0.036)]
+    table = [(0.040, 0.054, 0.0500, 0.034), (0.085, 0.033, 0.0520, 0.029), (0.120, 0.0285, 0.0545, 0.026), (0.158, 0.0315, 0.0600, 0.026),
+             (0.174, 0.0400, 0.0640, 0.030), (0.1900, 0.0720, 0.0680, 0.036)]
     bm = bmesh.new()
     rings = []
     for r, w, f, d in table:
         h = w / 2
-        shape = [(-h + 0.0045, f), (h - 0.0045, f), (h - 0.0013, f - 0.0014), (h, f - 0.0045), (h + 0.001, f - d * 0.6), (h - 0.004, f - d),
-                 (-h + 0.004, f - d), (-h - 0.001, f - d * 0.6), (-h, f - 0.0045), (-h + 0.0013, f - 0.0014)]
+        shape = [(-h + 0.0045, f), (h - 0.0045, f), (h - 0.0013, f - 0.0014), (h, f - 0.0045), (h - 0.002, f - d), (-h + 0.002, f - d), (-h, f - 0.0045), (-h + 0.0013, f - 0.0014)]
         rings.append([bm.verts.new((r, t, z)) for t, z in shape])
     for p, q in zip(rings, rings[1:]):
-        for i in range(10):
-            j = (i + 1) % 10
+        for i in range(8):
+            j = (i + 1) % 8
             bm.faces.new((p[i], q[i], q[j], p[j])).material_index = 0 if i == 0 else 1
-    bm.faces.new(rings[0])
-    bm.faces.new(rings[-1][::-1])
-    for f in bm.faces:
-        if len(f.verts) > 4:
-            f.material_index = 1
+    # Both ends are open: they are inside the hub and inside the rim.
     # Brake dust stays in the corners at both ends of a spoke.
     dust = lambda w: 0.50 + 0.50 * min(1, max(0, (math.hypot(w.x, w.z) - 0.055) / 0.03)) * min(1, max(0.15, (0.186 - math.hypot(w.x, w.z)) / 0.022))
-    b.add(bm, [front, rest], OUT @ Matrix.Rotation(angle, 4, "Z"), tint=dust)
+    bm.normal_update()
+    b.add(bm, [front, rest], OUT @ Matrix.Rotation(angle, 4, "Z"), tint=dust, closed=False)
 
 
 def rim(p):
@@ -123,27 +126,27 @@ def rim(p):
     rest = textured("wheel_dark", "#34373A", "coat", scale=2.5, rough=-0.06, bump=0.03, coat=0.3)
     scrape = textured("wheel_kerb_mark", "#8D8F90", "steel", scale=9, metal=1.0, rough=0.28, bump=1.2)
     b = Build("wheel_rim", "CAR", 92)
-    ring = [(0.2035, 0.0735), (0.2010, 0.0765), (0.1965, 0.0768), (0.1930, 0.0740), (0.1900, 0.0660), (0.1810, 0.0500), (0.1755, 0.0200), (0.1755, -0.0300),
-            (0.1850, -0.0550), (0.1900, -0.0700), (0.2000, -0.0765), (0.2035, -0.0735), (0.1995, -0.0600), (0.1800, -0.0350), (0.1800, 0.0300), (0.1960, 0.0580), (0.2035, 0.0735)]
+    ring = [(0.2035, 0.0735), (0.2010, 0.0765), (0.1965, 0.0768), (0.1930, 0.0740), (0.1900, 0.0660), (0.1810, 0.0500), (0.1755, 0.0200),
+            (0.1755, -0.0300), (0.1900, -0.0700), (0.2035, -0.0735)]  # the tyre covers the outside of the rim
     deep = lambda w: 0.55 + 0.45 * min(1, max(0, (-w.y + 0.02) / 0.08))
-    b.lathe(ring, [front, rest], n=72, matrix=OUT, mats=[0, 0, 0] + [1] * 13, tint=deep)
+    b.lathe(ring, [front, rest], n=STEPS, matrix=OUT, mats=[0, 0, 0] + [1] * 6, tint=deep, closed=False)
     for i in range(5):
         spoke(b, math.radians(90 + 72 * i), front, rest)
-    b.lathe([(0, -0.030), (0.066, -0.030), (0.070, -0.024), (0.070, 0.030), (0.066, 0.044), (0.061, 0.0512), (0.058, 0.0524), (0.0365, 0.0524), (0.0335, 0.0510), (0.0330, 0.046), (0, 0.046)],
-            [front, rest], n=40, matrix=OUT, mats=[1, 1, 1, 1, 1, 0, 0, 1, 1, 1], tint=0.85)
-    b.lathe([(0, 0.046), (0.0310, 0.046), (0.0315, 0.0520), (0.0295, 0.0548), (0.0240, 0.0560), (0, 0.0562)], p["plastic"], n=32, matrix=OUT)
+    b.lathe([(0.070, -0.030), (0.070, 0.030), (0.061, 0.0512), (0.058, 0.0524), (0.0365, 0.0524), (0.0330, 0.046)],
+            [front, rest], n=30, matrix=OUT, mats=[1, 1, 0, 0, 1], tint=0.85, closed=False)
+    b.lathe([(0.0332, 0.046), (0.0315, 0.0520), (0.0295, 0.0548), (0.0240, 0.0560), (0, 0.0562)], p["plastic"], n=24, matrix=OUT, closed=False)
     for i in range(4):
         a = math.radians(45 + 90 * i)
         m = OUT @ Matrix.Translation((0.0475 * math.cos(a), 0.0475 * math.sin(a), 0.0522))
-        b.lathe([(0.0075, 0.0004), (0.0105, 0.0006), (0.0112, 0.0002)], p["hole"], n=16, matrix=m, closed=False)
-        b.lathe([(0, 0), (0.0090, 0), (0.0090, 0.0060), (0.0078, 0.0085), (0, 0.0088)], p["zinc"], n=6, matrix=m @ Matrix.Rotation(i * 0.7, 4, "Z"))
+        b.lathe([(0.0075, 0.0005), (0.0112, 0.0002)], p["hole"], n=12, matrix=m, closed=False)
+        b.lathe([(0.0090, 0), (0.0090, 0.0060), (0.0078, 0.0085), (0, 0.0088)], p["zinc"], n=6, matrix=m @ Matrix.Rotation(i * 0.7, 4, "Z"), closed=False)
     a = math.radians(90 + 36)  # the valve sits between two spokes
     m = OUT @ Matrix.Translation((0.1800 * math.cos(a), 0.1800 * math.sin(a), 0.048)) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Rotation(-0.42, 4, "Y")
-    b.lathe([(0, -0.006), (0.0062, -0.006), (0.0058, 0.008), (0.0036, 0.020), (0.0036, 0.024), (0.0044, 0.0245), (0.0044, 0.034), (0.0034, 0.036), (0, 0.036)], p["rubber"], n=12, matrix=m)
+    b.lathe([(0.0062, -0.006), (0.0058, 0.008), (0.0036, 0.022), (0.0044, 0.0245), (0.0044, 0.035), (0, 0.036)], p["rubber"], n=7, matrix=m, closed=False)
     # One kerb mark: 24 degrees of the lip lost their shine.
     bm = bmesh.new()
     rng = b.random
-    n = 26
+    n = 12
     rows = [[], []]
     for i in range(n + 1):
         t = math.radians(-64 + 24 * i / n)
@@ -155,8 +158,8 @@ def rim(p):
     b.add(bm, scrape, OUT, closed=False)
     # Brake disc: the pads keep the ring bright, the rest is coated grey.
     ring_steel = textured("brake_ring", "#A9AAAA", "coat", scale=2, metal=1.0, rough=-0.10, bump=0.006)
-    b.lathe([(0, -0.030), (0.068, -0.030), (0.071, -0.033), (0.071, -0.040), (0.0760, -0.0425), (0.0800, -0.0420), (0.1260, -0.0420), (0.1275, -0.0435), (0.1275, -0.0615),
-             (0.1260, -0.0630), (0.0780, -0.0630), (0.0700, -0.0600), (0, -0.0600)], [ring_steel, p["zinc"]], n=56, matrix=OUT, mats=[1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1])
+    b.lathe([(0.0700, -0.030), (0.0760, -0.0425), (0.0800, -0.0420), (0.1260, -0.0420), (0.1275, -0.0435), (0.1275, -0.0630), (0.0700, -0.0630)],
+            [ring_steel, p["zinc"]], n=32, matrix=OUT, mats=[1, 1, 0, 1, 1, 0], closed=False)
     return b.done(angle=38)
 
 
@@ -164,16 +167,16 @@ def caliper(p):
     """Stands still while the wheel turns, so it is an object of its own. It sits behind the axle."""
     b = Build("brake_caliper", "CAR", 93)
 
-    def arc(r0, r1, half, n=10):
+    def arc(r0, r1, half, n=6):
         a = [math.pi - half + 2 * half * i / n for i in range(n + 1)]
         return [(r1 * math.cos(t), r1 * math.sin(t)) for t in a] + [(r0 * math.cos(t), r0 * math.sin(t)) for t in a[::-1]]
 
-    b.prism(arc(0.086, 0.146, 0.44), 0.050, p["beam"], matrix=OUT @ Matrix.Translation((0, 0, -0.082)), bevel=0.004)
-    b.prism(arc(0.092, 0.140, 0.36), 0.020, p["beam"], matrix=OUT @ Matrix.Translation((0, 0, -0.036)), bevel=0.005)
+    b.prism(arc(0.086, 0.146, 0.44), 0.050, p["beam"], matrix=OUT @ Matrix.Translation((0, 0, -0.082)))
+    b.prism(arc(0.092, 0.140, 0.36), 0.020, p["beam"], matrix=OUT @ Matrix.Translation((0, 0, -0.036)), bevel=0.005, seg=1)
     for s in (-1, 1):
         a = math.pi + s * 0.26
         c = Vector((0.115 * math.cos(a), 0.115 * math.sin(a), -0.017))
-        b.bolt(OUT @ c, (0, -1, 0), 0.007, p["zinc"])
+        b.bolt(OUT @ c, (0, -1, 0), 0.007, p["zinc"], washer=False)
     return b.done()
 
 
@@ -204,9 +207,11 @@ def car_box(p):
     b.done(angle=15, weighted=False)
 
 
-def build():
+def build(box=True):
+    """box=False makes only the wheels again."""
     p = palette()
-    car_box(p)
+    if box:
+        car_box(p)
     t, r, c = tyre(), rim(p), caliper(p)
     # The rims are turned to different angles, so that no two wheels look the same.
     for name, x, y, turn in (("front_right", -0.75, -0.76, 17), ("rear_right", -3.25, -0.76, 131), ("front_left", -0.75, 0.76, 76), ("rear_left", -3.25, 0.76, 205)):

@@ -12,4 +12,7 @@ The licence of the Rally Car was checked on 25 December 2026, on its page and in
 All other models and textures in `art/` are made for this project by the scripts in
 `art/tools/build`.
 
+The car in the game (`CAR_B_NEW`), its paint, plastic and sticker textures (`art/textures/car_*.jpg`) and its test marks were
+made this way in prompt G7. The Rally Car is kept for comparison only, and nothing of it is used in the new body.
+
 The letters in the art textures and signs are drawn with Inter (SIL Open Font License 1.1), which comes with Blender.

@@ -7,8 +7,11 @@ panels cannot wobble.
 """
 import numpy as np
 
-AXLES, WHEEL, ARCH = (0.75, 3.25), 0.32, 0.375
-P = 2.4  # roundings are a little squarer than a circle, so reflections do not kink where a rounding starts
+AXLES, WHEEL = (0.75, 3.25), 0.32
+WAIST = 0.905  # height of the net line below the windows
+SEEN, LIP = 0.346, 0.026  # the opening one sees, 26 mm larger than the tyre, and the pressed lip around it
+ARCH = SEEN + LIP  # here the smooth panel ends and the lip begins
+P = 3.0  # the curvature of a rounding starts at zero and grows, so reflections do not kink where it begins
 
 
 # -- small tools ----------------------------------------------------------------------------------
@@ -59,37 +62,35 @@ def smin(r, *fs):
 # -- the design -----------------------------------------------------------------------------------
 top_line = spline([(-0.3, 0.575), (0.0, 0.668), (0.3, 0.752), (0.7, 0.842), (1.05, 0.900), (1.5, 0.930), (2.5, 0.943), (3.5, 0.958), (4.2, 0.962)])
 roof_line = spline([(1.3, 1.318), (1.7, 1.356), (2.1, 1.383), (2.5, 1.394), (2.9, 1.390), (3.3, 1.368), (3.7, 1.325)])
-fold_line = spline([(0.0, 0.640), (0.5, 0.735), (1.2, 0.778), (2.5, 0.800), (4.0, 0.822)])
 
 
 def side_low(u, z):
-    """Half the width of the lower body: widest at 0.62 m, a soft fold below the windows, sills turned in."""
-    w = 0.848 - 0.030 * ((u - 2.05) / 2.0) ** 2
-    w = w - 0.20 * (z - 0.60) ** 2 - 0.24 * ramp(z - fold_line(u), 0.010) - 0.20 * ramp(0.385 - z, 0.014)
-    for axle in AXLES:  # the arches stand out by 14 mm
-        r = np.hypot(u - axle, z - WHEEL)
-        w = w + 0.014 * (1 - step((r - ARCH + 0.004) / 0.170)) * step((z - 0.1) / 0.1)
-    return w
+    """Half the width of the lower body: widest at 0.60 m, sills turned in."""
+    w = 0.862 - 0.024 * ((u - 2.00) / 2.0) ** 2
+    return w - 0.20 * (z - 0.60) ** 2 - 0.20 * ramp(0.385 - z, 0.014)
 
 
 def top(u, v):
     """Bonnet, and behind it the shelf on which the windows stand."""
-    lift = 0.008 * (1 - step((v - (0.27 + 0.12 * u)) / 0.150)) * step((u - 0.05) / 0.35) * (1 - step((u - 1.1) / 0.3))
-    return top_line(u) - 0.052 * (v / 0.8) ** 2 + lift
+    return top_line(u) - 0.060 * (v / 0.8) ** 2
 
 
 def roof(u, v):
     return roof_line(u) - 0.040 * (v / 0.6) ** 2
 
 
-def above(z):
-    """The upper body ends inside the lower one, so its walls lean in below 0.88 m."""
-    return np.maximum(z, 0.88), 0.6 * np.maximum(0.88 - z, 0)
-
-
 def side_high(u, z):
-    z, lean = above(z)
-    return -lean + 0.768 - 0.036 * ((u - 2.3) / 1.2) ** 2 - 0.33 * (z - 0.93) - 0.13 * (z - 0.93) ** 2
+    """Half the width between the windows, which lean in."""
+    return 0.768 - 0.036 * ((u - 2.3) / 1.2) ** 2 - 0.33 * (z - 0.93) - 0.13 * (z - 0.93) ** 2
+
+
+def side(u, z):
+    """The whole side is one sheet: a shoulder below the windows leads from the lower body to the upper one. Towards the
+    back the upper part comes out to meet the lower one, until the shoulder is gone at the corner."""
+    low, away = side_low(u, z), step((u - 2.0) / 1.8)
+    plain = side_low(u, 0.80 + 0 * z) - 0.42 * (z - 0.80) - 0.17 * (z - 0.80) ** 2
+    high = side_high(u, z) + away * (plain - side_high(u, z))
+    return low + (high - low) * step((z - 0.795) / 0.140)
 
 
 def front(v, z):
@@ -97,7 +98,7 @@ def front(v, z):
 
 
 def rear(v, z):
-    return 3.955 - 0.075 * (v / 0.8) ** 2.3 - 0.13 * (z - 0.50) - 0.10 * ramp(z - 0.80, 0.02)
+    return 3.955 - 0.100 * (v / 0.8) ** 2.6 - 0.13 * (z - 0.50)
 
 
 def screen(v, z):
@@ -105,27 +106,32 @@ def screen(v, z):
 
 
 def hatch(v, z):
-    z, lean = above(z)
-    return -lean + 3.868 - 0.86 * (z - 0.95) - 0.35 * (z - 0.95) ** 2 - 0.085 * (v / 0.7) ** 2
+    return 3.868 - 0.86 * (z - 0.95) - 0.35 * (z - 0.95) ** 2 - 0.100 * (v / 0.8) ** 2.6
 
 
 def body(p):
+    """Everything is cut from one block, so there is no seam on which a second shape stands. Only the bonnet and the
+    windscreen meet in a hollow."""
     u, v, z = p[..., 0], np.abs(p[..., 1]), p[..., 2]
-    round_corner = smax(0.17, v - side_low(u, z), front(v, z) - u, u - rear(v, z))
-    low = smax(0.030, smax(0.055, round_corner, z - top(u, v)), 0.20 - z)
-    walls = smax(0.055, (v - side_high(u, z)) * 0.945, (screen(v, z) - u) * 0.565, (u - hatch(v, z)) * 0.73)
-    high = smax(0.065, walls, z - roof(u, v))
-    return smin(0.022, low, high)
+    back = smax(0.11, u - rear(v, z), (u - hatch(v, z)) * 0.73)
+    walls = smax(0.21, (v - side(u, z)) * 0.96, front(v, z) - u, back)
+    cover = smin(0.045, z - top(u, v), (screen(v, z) - u) * 0.565)
+    return smax(0.078, smax(0.036, smax(0.066, walls, cover), 0.20 - z), z - roof(u, v))
+
+
+SPLIT, LOW_LIP = 0.382, 0.262  # heights of the joints between black bar, painted lower part and black lower lip
 
 
 def bumper(p, back=False):
-    """One black bar. Its furthest point is u = 0 in front and u = 4 behind."""
+    """A black bar that stands out, with a painted part and a thin black lip below it. Its furthest point is u = 0 in
+    front and u = 4 behind."""
     u, v, z = p[..., 0], np.abs(p[..., 1]), p[..., 2]
-    face = 0.012 * step((z - 0.440) / 0.022) + 0.030 * step((0.335 - z) / 0.05) + 0.10 * np.maximum(0.40 - z, 0) ** 2
+    face = 0.003 * np.minimum(((z - 0.445) / 0.050) ** 2, 4) + 0.020 * step((SPLIT + 0.006 - z) / 0.012) + 0.20 * ramp(SPLIT - 0.02 - z, 0.012)
+    face = face - 0.012 * step((LOW_LIP + 0.006 - z) / 0.012)
     sweep = 0.110 * (v / 0.8) ** 2.3
     end = (face + sweep - u) if not back else (u - (4.0 - face - sweep * 0.72))
-    side = v - (side_low(u, 0.50 + 0 * z) + 0.004 - 0.6 * face)
-    return smax(0.013, smax(0.165, side, end), z - 0.512, 0.212 - z)
+    side = v - (side_low(u, 0.50 + 0 * z) + 0.004 - 0.4 * face)
+    return smax(0.015, smax(0.20, side, end), z - 0.512, 0.212 - z)
 
 
 def rear_bumper(p):
@@ -336,17 +342,19 @@ def both_sides(points, cells, labels):
     middle = np.abs(p[:, 1]) < 1e-7
     other = np.where(middle, np.arange(len(p)), len(p) + np.cumsum(~middle) - 1)
     q = p[~middle] * (1, -1, 1)
-    return np.concatenate([p, q]), np.concatenate([c, other[c][:, ::-1]]), np.concatenate([labels, labels])
+    return np.concatenate([p, q]), np.concatenate([c, other[c][:, ::-1]]), np.concatenate([labels, np.where(labels == "flap", "side", labels)])
 
 
 # -- the car ------------------------------------------------------------------------------------------
 def side_net():
     """One net for everything from the grille over the side to the tailgate."""
     c = dict(zip("mid slot lamp wing arch_a arch_b door pillar_b arch_c arch_d tail hatch glass end".split(),
-                 np.cumsum([0, 10, 2, 14, 8, 18, 5, 30, 12, 18, 8, 9, 2, 14])))
-    r = dict(bottom=0, sill=3, bumper=10, arch=17, waist=27, win=28, win_top=40, door_top=42, ditch=44)
+                 np.cumsum([0, 8, 2, 10, 6, 16, 5, 22, 10, 16, 6, 7, 2, 10])))
+    r = dict(bottom=0, sill=2, bumper=8, arch=14, waist=25, win=26, win_top=35, door_top=37, ditch=39)
+    slot0, slot1, tail0, tail1 = 12, 19, 12, 21  # rows of the grille and of the tail lamp
     pillar = c["door"] - 3
-    quarter = c["arch_c"] + 13
+    quarter = c["arch_c"] + 11
+    flap = (c["arch_c"] + 8, c["arch_c"] + 13), (16, 22)
     n = Net(body, c["end"], r["ditch"])
     n.mirror = [(0, 1), (c["end"], c["end"] - 1)]
 
@@ -360,17 +368,18 @@ def side_net():
     n.paint((c["arch_b"], c["door"]), (r["sill"], r["arch"]), "wing")
     n.paint((0, c["door"]), (r["arch"], r["waist"]), "wing")
     n.paint((0, c["lamp"]), (r["bumper"], r["waist"]), "mask")
-    n.paint((0, c["slot"]), (13, 21), "slot")
+    n.paint((0, c["slot"]), (slot0, slot1), "slot")
     n.paint((c["lamp"], c["wing"]), (r["bumper"], r["waist"]), "lamp")
-    n.paint((c["wing"] - 5, c["wing"]), (r["bumper"], r["waist"]), "lamp_amber")
+    n.paint((c["wing"] - 2, c["wing"]), (r["bumper"], r["waist"]), "lamp_amber")
     n.paint((pillar, c["end"]), (r["waist"], r["ditch"]), "side")
     n.paint((c["door"], c["pillar_b"]), (r["sill"], r["door_top"]), "door")
     n.paint((c["door"] + 2, c["pillar_b"] - 2), (r["win"], r["win_top"]), "door_glass")
     n.paint((c["pillar_b"] + 2, quarter), (r["win"], r["win_top"]), "quarter_glass")
     n.paint((c["hatch"], c["end"]), (r["bumper"], r["ditch"]), "tailgate")
     n.paint((c["glass"], c["end"]), (r["win"] + 1, r["win_top"] + 1), "hatch_glass")
-    n.paint((c["tail"], c["hatch"]), (13, 24), "tail_lamp")
-    n.paint((c["tail"], c["hatch"]), (13, 16), "tail_lamp_amber")
+    n.paint((c["tail"], c["hatch"]), (tail0, tail1), "tail_lamp")
+    n.paint((c["tail"], c["hatch"]), (tail0, tail0 + 2), "tail_lamp_amber")
+    n.paint(*flap, "flap")
 
     # Arches: circles around the axles
     def arch(axle, start, end):
@@ -417,9 +426,9 @@ def side_net():
     s = loop([flat((-0.33, 0.553), (0.33, 0.553)), flat((0.33, 0.553), (0.315, 0.622)), flat((0.315, 0.622), (-0.315, 0.622)), flat((-0.315, 0.622), (-0.33, 0.553))], [0.018] * 4)
     half = lambda q: q[q[:, 0] >= 0]
     on_front = lambda q: from_front(body, q[:, 0], q[:, 1])
-    n.set(((0, 13), (c["slot"], 13)), on_front(np.concatenate([[(0, 0.553)], half(s[0])])))
-    n.set(((c["slot"], 13), (c["slot"], 21)), on_front(s[1]))
-    n.set(((c["slot"], 21), (0, 21)), on_front(np.concatenate([half(s[2]), [(0, 0.622)]])))
+    n.set(((0, slot0), (c["slot"], slot0)), on_front(np.concatenate([[(0, 0.553)], half(s[0])])))
+    n.set(((c["slot"], slot0), (c["slot"], slot1)), on_front(s[1]))
+    n.set(((c["slot"], slot1), (0, slot1)), on_front(np.concatenate([half(s[2]), [(0, 0.622)]])))
 
     # The gap beside the bonnet, then beside the black panel below the windscreen, up to the windscreen
     tip = n.p[c["wing"], r["waist"]]
@@ -452,15 +461,16 @@ def side_net():
     on_side = lambda q: from_side(body, q[:, 0], q[:, 1])
     split = lambda q, at: (q[q[:, 1] <= at], q[q[:, 1] >= at])
     n.set(((c["door"], r["sill"]), (c["pillar_b"], r["sill"])), on_side(s[0]))
-    lo, hi = split(s[1], 0.893)
+    lo, hi = split(s[1], WAIST)
     n.set(((c["pillar_b"], r["sill"]), (c["pillar_b"], r["waist"])), on_side(lo))
     n.set(((c["pillar_b"], r["waist"]), (c["pillar_b"], r["door_top"])), on_side(np.concatenate([lo[-1:], hi])))
     n.set(((c["pillar_b"], r["door_top"]), (c["door"], r["door_top"])), on_side(s[2]))
-    lo, hi = split(s[3][::-1], 0.893)
+    lo, hi = split(s[3][::-1], WAIST)
     n.set(((c["door"], r["sill"]), (c["door"], r["waist"])), on_side(lo))
     n.set(((c["door"], r["waist"]), (c["door"], r["door_top"])), on_side(np.concatenate([lo[-1:], hi])))
 
     # Side windows
+    ring = lambda i0, i1, j0, j1: (((i0, j0), (i1, j0)), ((i1, j0), (i1, j1)), ((i1, j1), (i0, j1)), ((i0, j1), (i0, j0)))
     wf = lambda t: ws_u(t) + 0.150
     t2 = meet(wf, glass_z)
     zs = np.linspace(0.932, t2, 60)
@@ -469,7 +479,7 @@ def side_net():
     tu = np.linspace(wf(t2), bu(zb[-1]), 60)
     i0, i1 = c["door"] + 2, c["pillar_b"] - 2
     s = loop([flat((wf(0.932), 0.932), (2.372, 0.937)), np.stack([bu(zb), zb], -1), np.stack([tu, glass_z(tu)], -1)[::-1], np.stack([wf(zs), zs], -1)[::-1]], [0.030, 0.028, 0.028, 0.040])
-    for (a, b), q in zip((((i0, 28), (i1, 28)), ((i1, 28), (i1, 40)), ((i1, 40), (i0, 40)), ((i0, 40), (i0, 28))), s):
+    for (a, b), q in zip(ring(i0, i1, r["win"], r["win_top"]), s):
         n.set((a, b), on_side(q))
     qu = np.linspace(2.492, 3.235, 60)
     rz = np.linspace(0.946, glass_z(3.235), 60)
@@ -477,7 +487,12 @@ def side_net():
     i0, i1 = c["pillar_b"] + 2, quarter
     zf = np.linspace(0.938, glass_z(2.492), 60)
     s = loop([flat((2.512, 0.938), (3.470, 0.946)), np.stack([ru, rz], -1), np.stack([qu, glass_z(qu)], -1)[::-1], np.stack([2.512 - 0.05 * (zf - 0.93), zf], -1)[::-1]], [0.028, 0.055, 0.050, 0.028])
-    for (a, b), q in zip((((i0, 28), (i1, 28)), ((i1, 28), (i1, 40)), ((i1, 40), (i0, 40)), ((i0, 40), (i0, 28))), s):
+    for (a, b), q in zip(ring(i0, i1, r["win"], r["win_top"]), s):
+        n.set((a, b), on_side(q))
+
+    # Fuel flap. Only the right side has one, see both_sides.
+    s = loop([flat((3.230, 0.728), (3.372, 0.728)), flat((3.372, 0.728), (3.372, 0.850)), flat((3.372, 0.850), (3.230, 0.850)), flat((3.230, 0.850), (3.230, 0.728))], [0.026] * 4)
+    for (a, b), q in zip(ring(*flap[0], *flap[1]), s):
         n.set((a, b), on_side(q))
 
     # The gutter beside the roof, and the gap around the tailgate
@@ -485,9 +500,10 @@ def side_net():
     zz = np.linspace(0.505, 1.292, 200)
     gap = from_back(body, hatch_v(zz), zz)
     a_tail = corner(gap[0], 0, True)
-    n.set(((c["hatch"], 24), (c["hatch"], r["ditch"])), gap[gap[:, 2] >= 0.845])
-    n.set(((c["hatch"], r["bumper"]), (c["hatch"], 13)), gap[gap[:, 2] <= 0.641])
-    n.set(((c["hatch"], 13), (c["hatch"], 24)), gap[(gap[:, 2] >= 0.638) & (gap[:, 2] <= 0.848)])
+    n.set(((c["hatch"], tail1), (c["hatch"], r["waist"])), gap[(gap[:, 2] >= 0.845) & (gap[:, 2] <= WAIST + 0.022)])
+    n.set(((c["hatch"], r["waist"]), (c["hatch"], r["ditch"])), gap[gap[:, 2] >= WAIST + 0.020])
+    n.set(((c["hatch"], r["bumper"]), (c["hatch"], tail0)), gap[gap[:, 2] <= 0.641])
+    n.set(((c["hatch"], tail0), (c["hatch"], tail1)), gap[(gap[:, 2] >= 0.638) & (gap[:, 2] <= 0.848)])
     head = post[-1]
     gutter = project(body, through([head, head + (0.09, 0.006, 0.030), (2.05, 0.567, 1.345), (2.6, 0.568, 1.358), (3.1, 0.560, 1.342), gap[-1] + (-0.10, 0.012, 0.022), gap[-1]], 260))
     pinned(gutter, [(pillar, r["ditch"]), (c["pillar_b"], r["ditch"]), (quarter, r["ditch"]), (c["hatch"], r["ditch"])], [2.415, 3.215])
@@ -502,11 +518,11 @@ def side_net():
     lamp_edge = lambda t: 56.5 + 0.0 * t
     n.set(((c["arch_d"], r["bumper"]), (c["hatch"], r["bumper"])), around(body, np.linspace(a_back, a_tail, 90), 0.505, True))
     n.set(((c["hatch"], r["bumper"]), (c["end"], r["bumper"])), around(body, np.linspace(a_tail, 0, 90), 0.505, True))
-    for row, h in ((13, 0.640), (24, 0.846)):
+    for row, h in ((tail0, 0.640), (tail1, 0.846)):
         q = around(body, np.linspace(lamp_edge(h), corner(n.p[c["hatch"], row], 0, True), 60), np.linspace(h, n.p[c["hatch"], row][2], 60), True)
         n.set(((c["tail"], row), (c["hatch"], row)), q)
     h = np.linspace(0.640, 0.846, 40)
-    n.set(((c["tail"], 13), (c["tail"], 24)), around(body, lamp_edge(h), h, True))
+    n.set(((c["tail"], tail0), (c["tail"], tail1)), around(body, lamp_edge(h), h, True))
     low_z, top_z = (lambda v: 0.985 + 0.012 * (v / 0.58) ** 2), (lambda v: 1.300 - 0.022 * (v / 0.5) ** 2)
     v0, v1 = 0.585, 0.482
     vv = np.linspace(-1, 1, 160)
@@ -519,15 +535,15 @@ def side_net():
     n.set(((c["end"], b), (c["glass"], b)), on_back(upper))
     n.set(((c["glass"], b), (c["glass"], a)), on_back(s[3]))
 
-    # The fold where the windows stand on the lower body
+    # A level line below the windows
     door_foot, back_foot = n.p[c["door"], r["waist"]], n.p[c["pillar_b"], r["waist"]]
     n.set(((pillar, r["waist"]), (c["door"], r["waist"])), project(body, np.linspace(foot, door_foot, 40)))
     u = np.linspace(door_foot[0], back_foot[0], 60)
-    waist = lambda u: project(body, np.stack([u, side_high(u, 0.90 + 0 * u) + 0.012, top(u, 0.77 + 0 * u) + 0.004], -1))
+    waist = lambda u: from_side(body, u, WAIST + 0 * u)
     n.set(((c["door"], r["waist"]), (c["pillar_b"], r["waist"])), np.concatenate([[door_foot], waist(u[4:-4]), [back_foot]]))
     u = np.linspace(back_foot[0], 3.62, 60)
     end = n.p[c["hatch"], r["waist"]]
-    turn = project(body, through([waist(u[-9:-8])[0], waist(u[-1:])[0], (3.745, 0.708, 0.925), (3.812, 0.676, 0.927), end], 60))
+    turn = project(body, through([waist(u[-9:-8])[0], waist(u[-1:])[0], end + (-0.045, 0.050, -0.006), end], 60))
     pinned(np.concatenate([[back_foot], waist(u[4:-9]), turn]), [(c["pillar_b"], r["waist"]), (quarter, r["waist"]), (c["hatch"], r["waist"])], [3.462])
     lines = {"bonnet_front": n.p[:c["wing"] + 1, r["waist"]].copy(), "bonnet_side": edge, "post": post, "gutter": gutter, "lid": lid, "foot": foot}
     return n, lines, c, r
@@ -548,12 +564,12 @@ def body_jobs():
     # Bonnet: front edge, the two sides, and a curved back edge in front of the windscreen
     v_side = 0.697
     cut = np.argmin(np.abs(k["bonnet_side"][:, 0] - 1.03))
-    side = even(k["bonnet_side"][:cut + 1], 30)
+    side = even(k["bonnet_side"][:cut + 1], 20)
     corner = side[-1]
     v = np.linspace(0, corner[1], 80)
     back = from_above(body, corner[0] - 0.075 * (1 - (v / corner[1]) ** 2), v)
-    front_line = full_width(even(mid(k["bonnet_front"]), 20))
-    jobs.append((body, front_line, side, full_width(even(back, 20)), side * (1, -1, 1), "bonnet"))
+    front_line = full_width(even(mid(k["bonnet_front"]), 14))
+    jobs.append((body, front_line, side, full_width(even(back, 14)), side * (1, -1, 1), "bonnet"))
 
     # Windscreen and the black panel below it
     foot = k["post"][0]
@@ -564,15 +580,15 @@ def body_jobs():
     v = np.linspace(0, head[1], 80)
     ws_top = from_front(body, v, 1.322 + (head[2] - 1.322) * (v / head[1]) ** 2)
     ws_top[-1] = head
-    post = even(k["post"], 14)
-    jobs.append((body, full_width(even(ws_low, 14)), post, full_width(even(ws_top, 14)), post * (1, -1, 1), "windscreen"))
-    link = even(k["bonnet_side"][cut:], 4)
+    post = even(k["post"], 10)
+    jobs.append((body, full_width(even(ws_low, 10)), post, full_width(even(ws_top, 10)), post * (1, -1, 1), "windscreen"))
+    link = even(k["bonnet_side"][cut:], 3)
     link[0], link[-1] = corner, foot
-    jobs.append((body, full_width(even(back, 14)), link, full_width(even(ws_low, 14)), link * (1, -1, 1), "cowl"))
+    jobs.append((body, full_width(even(back, 10)), link, full_width(even(ws_low, 10)), link * (1, -1, 1), "cowl"))
 
     # Roof
-    gutter = even(k["gutter"], 34)
-    jobs.append((body, full_width(even(ws_top, 13)), gutter, full_width(even(mid(k["lid"][::-1]), 13)), gutter * (1, -1, 1), "roof"))
+    gutter = even(k["gutter"], 24)
+    jobs.append((body, full_width(even(ws_top, 10)), gutter, full_width(even(mid(k["lid"][::-1]), 10)), gutter * (1, -1, 1), "roof"))
     return jobs
 
 
@@ -580,11 +596,14 @@ def bumper_skin(back=False):
     f = rear_bumper if back else bumper
     a_end, way = (AXLES[1], 1) if back else (AXLES[0], -1)
     low, high, edge, hide = 0.212, 0.512, 0.018, 0.040
-    cols, face = 30, 15
-    z = np.linspace(low + edge, high - edge, face + 1)
-    ends = from_side(f, a_end + way * np.sqrt((ARCH + 0.001) ** 2 - (z - WHEEL) ** 2), z)
+    # Heights of the rows: lower lip, intake, joint, bar with its middle at the furthest point
+    z = np.array([low + edge, 0.246, LOW_LIP, 0.276, 0.297, 0.318, 0.340, 0.362, SPLIT, 0.398, 0.421, 0.445, 0.470, high - edge])
+    cols, face = 24, len(z) - 1
+    joints = 4 + int(np.argmin(np.abs(z - LOW_LIP))), 4 + int(np.argmin(np.abs(z - SPLIT)))
+    ends = from_side(f, a_end + way * np.sqrt((SEEN + 0.001) ** 2 - (z - WHEEL) ** 2), z)
     n = Net(f, cols, face + 8)
     n.label[:] = "bumper_rear" if back else "bumper_front"
+    n.paint((0, cols), joints, "bumper_painted")
     n.mirror = [(0, 1)]
     angle = lambda q: np.degrees(np.arctan2(q[1], (q[0] - 3.2) if back else (0.8 - q[0])))
     dense = np.linspace(0, 1, 90)
@@ -601,16 +620,14 @@ def bumper_skin(back=False):
             t = np.radians(turn)
             q = base - flat * edge + (flat * np.cos(t) + np.array([0, 0, up]) * np.sin(t)) * edge - flat * away
             n.p[:, row + up * (m + 1)], n.fixed[:, row + up * (m + 1)] = project(f, q), True
-    n.set(((cols, 4), (cols, face + 4)), ends)
+    n.p[cols, 4:face + 5], n.fixed[cols, 4:face + 5] = ends, True
+    for row in range(5, face + 4):  # every row keeps its height, so joints are level and no net line crosses a step
+        k = row - 4
+        line = around(f, dense * angle(ends[k]), z[k], back)
+        line[-1] = ends[k]
+        n.p[:, row], n.fixed[:, row] = even(line, cols), True
     if not back:  # air intake
-        flat = lambda *q: even(np.array(q, float), 60)
-        s = loop([flat((-0.46, 0.258), (0.46, 0.258)), flat((0.46, 0.258), (0.40, 0.328)), flat((0.40, 0.328), (-0.40, 0.328)), flat((-0.40, 0.328), (-0.46, 0.258))], [0.016] * 4)
-        half = lambda q: q[q[:, 0] >= 0]
-        on = lambda q: from_front(f, q[:, 0], q[:, 1])
-        n.paint((0, 14), (6, 11), "intake")
-        n.set(((0, 6), (14, 6)), on(np.concatenate([[(0, 0.258)], half(s[0])])))
-        n.set(((14, 6), (14, 11)), on(s[1]))
-        n.set(((14, 11), (0, 11)), on(np.concatenate([half(s[2]), [(0, 0.328)]])))
+        n.paint((0, 11), (7, 10), "intake")
     return n
 
 
@@ -623,7 +640,7 @@ def border(cells):
 
 
 # Half the gap, depth of the turned edge, and whether a dark strip closes the gap
-EDGES = {"gap": (0.0022, 0.014, True), "gutter": (0.0045, 0.006, True), "glass": (0.0, 0.012, False), "free": (0.0, 0.026, False), "lens": (0.0012, 0.012, True)}
+EDGES = {"gap": (0.0020, 0.014, True), "gutter": (0.0045, 0.006, True), "glass": (0.0, 0.012, False), "free": (0.0, 0.026, False), "lens": (0.0012, 0.012, True)}
 
 
 def panel(f, points, cells, kind_of, radius=0.002, level=0.0, nudge=0.0):
@@ -647,6 +664,14 @@ def panel(f, points, cells, kind_of, radius=0.002, level=0.0, nudge=0.0):
     unit = lambda q: q / np.maximum(np.linalg.norm(q, axis=-1, keepdims=True), 1e-12)
     m1, m2 = unit(np.cross(no, o - p[prv])), unit(np.cross(no, p[nxt] - o))
     inward = (m1 + m2) / np.maximum(1 + (m1 * m2).sum(1), 0.35)[:, None]
+    # Around a wheel the edge does not turn in: a pressed lip follows, see below.
+    axle = np.where(o[:, :1] < 2, AXLES[0], AXLES[1])[:, 0]
+    arch = (np.abs(np.hypot(o[:, 0] - axle, o[:, 2] - WHEEL) - ARCH) < 0.002) & (f is body)
+    place = {i: k for k, i in enumerate(ids)}
+    follow, lead = np.array([place[i] for i in nxt]), np.array([place[i] for i in prv])
+    lip = arch & arch[follow]  # the edge from here to the next point
+    into = lip[lead]
+    inward = np.where(lip[:, None], np.where(into[:, None], 0 * m1, m1), np.where(into[:, None], m2, inward))
     g, turn, floor = (np.array(k) for k in zip(*[EDGES[k] for k in kind_of(used[ids], o)]))
     g, turn = g[:, None], turn[:, None] + nudge
     p[ids] = o + inward * (g + radius)
@@ -656,18 +681,14 @@ def panel(f, points, cells, kind_of, radius=0.002, level=0.0, nudge=0.0):
     base, bn = o + level * no, no
     side = unit(inward)
     rows = [(p[ids], n[ids])]
-    for a in (0.5, 1.0):
-        s, k = np.sin(a * np.pi / 2), 1 - np.cos(a * np.pi / 2)
-        rows.append((base + inward * (g + radius * (1 - s)) - bn * radius * k, unit(bn * (1 - k) - side * s)))
+    rows.append((base + inward * g - bn * radius, -side))
     rows.append((base + inward * g - bn * turn, -side))
-    kinds = [0, 0, 0]
+    kinds = [0, 0]
     if floor.any():
         rows.append((base + inward * g - bn * (turn - 0.0002), bn))
         rows.append((base - inward * (g + 0.0006) - bn * (turn - 0.0002), bn))
         kinds += [None, 1]
     P_, N_, Q_, K_ = [p], [n], [c], [np.zeros(len(c), int)]
-    place = {i: k for k, i in enumerate(ids)}
-    follow = np.array([place[i] for i in nxt])
     index = [ids]
     count = len(p)
     for q, m in rows[1:]:
@@ -680,10 +701,25 @@ def panel(f, points, cells, kind_of, radius=0.002, level=0.0, nudge=0.0):
             continue
         a, b = index[k], index[k + 1]
         closed = floor & floor[follow]
-        here = closed if kind else np.ones(len(ids), bool)
+        here = (closed if kind else np.ones(len(ids), bool)) & ~lip
         Q_.append(np.stack([a[follow], a, b, b[follow]], -1)[here])
         # The walls of a gap are out of the light, and dust makes them dark. At the arches they stay painted.
-        K_.append(np.where(closed[here], 1, 0) if k == 2 else np.full(here.sum(), kind))
+        K_.append(np.where(closed[here], 1, 0) if k == 1 else np.full(here.sum(), kind))
+    if lip.any():
+        # (distance towards the axle, height above the panel, lean of the normal in degrees)
+        start, up = p[ids], n[ids]
+        to = np.stack([axle, start[:, 1], np.full(len(ids), WHEEL)], -1) - start
+        to = unit(to - (to * up).sum(1)[:, None] * up)
+        before_ = ids
+        for d, h, lean in ((0.008, 0.0022, 24), (0.017, 0.0058, 9), (0.0235, 0.0054, -30), (LIP, 0.0028, -80), (LIP, -0.022, -90)):
+            t = np.radians(lean)
+            P_.append(start + to * d + up * h)
+            N_.append(up * np.cos(t) - to * np.sin(t))
+            now = np.arange(count, count + len(ids))
+            count += len(ids)
+            Q_.append(np.stack([before_[follow], before_, now, now[follow]], -1)[lip])
+            K_.append(np.zeros(lip.sum(), int))
+            before_ = now
     return np.concatenate(P_), np.concatenate(N_), np.concatenate(Q_), np.concatenate(K_)
 
 
@@ -739,7 +775,7 @@ def load(path):
 if __name__ == "__main__":
     import sys
     for pts, cells, labels in make(sys.argv[1]):
-        f = {"bumper_front": bumper, "intake": bumper, "bumper_rear": rear_bumper}.get(str(labels[0]), body)
+        f = {"bumper_front": bumper, "intake": bumper, "bumper_painted": bumper, "bumper_rear": rear_bumper}.get(str(labels[0]), body)
         q = pts[cells]
         n = normals(f, q.mean(1))
         turn = lambda k: (np.cross(q[:, (k + 1) % 4] - q[:, k], q[:, k - 1] - q[:, k]) * n).sum(1)
