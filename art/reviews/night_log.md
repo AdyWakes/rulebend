@@ -234,3 +234,55 @@ mirrored in the floor and hid the number 2. 3) the lamp no longer mirrors twice,
 - The stair and walkway use 18,000 triangles for things 25 m away. If the budget gets tight, a grating picture saves 10,000.
 
 **Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (43.1s); ALL GREEN
+
+## G14 Equipment along the lane: done
+
+**Facts about the real things:** high-speed cameras are heavy blocks with cooling fins, and need sandbags so nothing
+shakes; cables in a test hall are taped flat so nobody trips; barriers are cast in steel moulds, so they have small air
+holes, and forks lift them through slots in the foot; computer cabinets are about 0.6 to 0.8 m wide with holes in the door
+and cables through the roof; a light gate measures time between two posts at the height of the bumper.
+
+**Done:** 3 high-speed cameras (lens at 1.35, 1.00 and 1.60 m) with sandbags and taped cables, LED light on a stand
+(off), 5 barriers (one mesh), 3 cabinets, 2 posts of a light gate at x = 0, trolley with tools, 2 tyres, cable reel, 4
+cones (one mesh), broom, bin. All use one atlas: colour, ORM and normal, 2048 each (1.8 MB together). Three small plain
+materials for lamps and lens. **61,650 triangles**, limit 120,000. No loose vertices, no scale, all atlas UVs inside 0 to 1,
+nothing closer than 2.35 m to the lane centre. In the GAME render nothing covers the car, the marks or the zone.
+
+**Review:** 1) tyre marks on the barriers stood upright, sandbags like small suitcases, a post touched the 0, cables ran
+over the clock. 2) sandbags like iron weights, banding on the post, cones too red. 3) flat, folded sandbags with
+straps, painted post.
+
+**Doubts**
+- The posts of the light gate stand at y = -3.5 and 3.5, outside the marks. Closer, they covered the 0.
+- Cones are a dull red-orange, since a cone in another colour is no cone. They are small and far from the car.
+- Reports of "faces at the same place" are parts that cross in their middle (trolley castors, camera, light). They do not flicker.
+
+# Summary of the night
+
+| Prompt | Commit | Triangles |
+|---|---|---|
+| G2 | f4bf379 | blockout |
+| G3 | 94f39a2 | 2 |
+| G4 | 602c959 | see its section |
+| G5 | 2064cdf | see its section |
+| G9 | a930957 | see its section |
+| G10 | cda6253 | 29,998 |
+| G11 | b393365 | 9,660 |
+| G12 | 1f12dca | 150 |
+| G13 | 72d5cc7 | 35,954 |
+| G14 | the commit of this text | 61,650 |
+
+No prompt failed three times. src and tests were not changed after G2.
+
+**Three things to know before G15**
+1. **Triangles are almost used up.** The scene has 428,507 and the limit is 450,000 on screen. The car body will need about
+   60,000. Biggest savings: wall ribs (52,600), columns (43,600), light fittings (38,000), wheels and tyres (54,000).
+   The part behind the camera is never on screen, so the real number is lower, but nobody has measured it yet.
+2. **Draw calls are far over 180 now** (224 objects, 73 materials). G18 must join meshes and use instances.
+3. **All textures are made by scripts, not photographed.** Close up, the floor and barriers look a little too even. If
+   that bothers you, a CC0 concrete set from Poly Haven or ambientCG is the first thing to swap.
+
+**One slip:** the first check run for G12 was red. A memory test ran out of its 5 seconds, because the laptop had 84 °C
+after the renders. After cooling, the same code passed. No test was changed.
+
+**Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (36.5s); ALL GREEN
