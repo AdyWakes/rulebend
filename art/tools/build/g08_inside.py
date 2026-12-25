@@ -93,7 +93,6 @@ def materials(m):
     m["bulb"] = flat("car_bulb", "#F1F3F4", 0.12, coat=1.0)
     m["inside"] = kit.textured("car_inside", None, "coat", rough=0.18, bump=0.10)
     m["cloth"] = kit.textured("car_cloth", None, "coat", rough=0.48, bump=0.30, normal="rubber_normal")
-    m["light"] = flat("car_film_light", (1.0, 0.96, 0.90), 0.4, emit=9.0)
     m["green"] = flat("car_data_lamp", (0.10, 1.0, 0.25), 0.4, emit=7.0)
     return m
 
@@ -513,10 +512,7 @@ def overhead(b, m):
     b.tube([(-1.718, 0, 1.268), (-1.690, 0, 1.292), (-1.668, 0, 1.296)], 0.007, m["inside"], n=8, tint=DARK)
     for y in (-0.33, 0.33):
         b.box((-1.835, y, 1.315), (0.150, 0.390, 0.012), m["inside"], 0.005, 2, rot=(0, 0.10, 0), tint=TRIM)
-    for x in (-2.02, -2.98):  # light bars under the roof. A test car has them, because the high speed cameras film its inside
-        z = float(g.from_above(g.body, [-x], [0.0])[0][2]) - 0.043
-        b.box((x, 0, z), (0.052, 0.560, 0.018), m["inside"], 0.004, 1, tint=TRIM)
-        b.box((x, 0, z - 0.0095), (0.034, 0.530, 0.004), m["light"], 0.001, 1)
+    b.box((-2.260, 0, 1.352), (0.070, 0.130, 0.016), m["inside"], 0.005, 2, tint=WHITE)  # the lamp under the roof is off
 
 
 def interior(parts, m):
