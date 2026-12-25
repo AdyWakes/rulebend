@@ -1,10 +1,14 @@
 import { MathUtils, Vector3, type PerspectiveCamera } from "three";
 import type { Area } from "./framing.ts";
 
+type Point = readonly [x: number, y: number, z: number];
+
 /** Where someone stands in the hall, and what they look at, in metres. */
 interface Stand {
-  readonly from: readonly [x: number, y: number, z: number];
-  readonly to: readonly [x: number, y: number, z: number];
+  readonly from: Point;
+  readonly to: Point;
+  /** How far down the picture the horizon is, from 0 to 1. It decides between more roof and more floor. */
+  readonly horizon: number;
 }
 
 /**
@@ -16,8 +20,10 @@ export interface HallCamera {
   readonly wide: Stand;
   /** For a phone held upright: from behind the start, along the lane. */
   readonly tall: Stand;
-  /** What has to be in the picture, besides the object if it goes further. */
-  readonly points: readonly (readonly [x: number, y: number, z: number])[];
+  /** What has to be in the picture and beside the controls. */
+  readonly points: readonly Point[];
+  /** The end of the marks on the floor. It may also be below the controls, which makes everything larger. */
+  readonly end: Point;
   /** From here on the camera turns to the view along the lane, until the second x. */
   readonly far: readonly [from: number, to: number];
 }
@@ -28,59 +34,85 @@ export interface HallCamera {
  */
 export const HALL_CAMERAS: Readonly<Record<string, HallCamera>> = {
   "on-the-line": {
-    wide: { from: [5.6, 3.5, 13.4], to: [5.6, 2.35, 0] },
-    tall: { from: [-11, 4.6, 9], to: [6, 0.8, -1] },
+    wide: { from: [8.2, 3.1, 12.5], to: [8.2, 3.1, 0], horizon: 0.5 },
+    tall: { from: [-11, 4.6, 9], to: [6, 0.8, -1], horizon: 0.56 },
     points: [
       ...[-4.1, 0].flatMap((x) => [-0.85, 0.85].flatMap((z) => [0, 1.45].map((y) => [x, y, z] as const))),
-      // The ruler, with room for its numbers.
-      [0, -0.6, 3.4],
-      [14.1, -0.6, 3.4],
+      // The zone, and a car that stops at its end: the bonnet and the roof.
       [12.15, 0, -2.5],
+      [12, 1, 0.85],
+      [11, 1.45, 0.85],
     ],
+    end: [14.2, 0, 3.4],
     far: [14.5, 30],
   },
 };
 
-/** How far down the picture the camera looks straight ahead. Lower than the middle, so the floor in front stays small. */
-const HORIZON = 0.56;
+/** The numbers of a ruler hang so many metres below its line. */
+const NUMBERS = 0.6;
+/** So many CSS pixels between the controls and marks below them. */
+const GAP = 24;
 
 /** How much a picture of this shape is seen along the lane: 0 from the side, 1 from behind the start. */
 const alongLane = (aspect: number) => 1 - MathUtils.smoothstep(aspect, 0.75, 1.25);
 
-/** `furthest` is how far the object has gone, if that is outside the usual view. */
+/**
+ * `furthest` is how far the object has gone, if that is outside the usual view. `below` is where the
+ * controls beside the free part end. The window goes on under them.
+ */
 export function standInHall(
   camera: PerspectiveCamera,
-  { wide, tall, points, far }: HallCamera,
-  furthest: readonly [x: number, y: number, z: number] | undefined,
+  { wide, tall, points, end, far }: HallCamera,
+  furthest: Point | undefined,
   free: Area,
+  below: number,
   canvas: { width: number; height: number },
 ): void {
-  const share = Math.max(alongLane(canvas.width / canvas.height), furthest ? MathUtils.smoothstep(furthest[0], ...far) : 0);
-  const between = (from: Stand["from"], to: Stand["from"]) => new Vector3(...from).lerp(new Vector3(...to), share);
+  const gone = furthest ? MathUtils.smoothstep(furthest[0], ...far) : 0;
+  const share = Math.max(alongLane(canvas.width / canvas.height), gone);
+  const between = (from: Point, to: Point) => new Vector3(...from).lerp(new Vector3(...to), share);
   camera.position.copy(between(wide.from, tall.from));
   camera.lookAt(between(wide.to, tall.to));
   camera.updateMatrixWorld();
 
   // The sides of the view as slopes: how far to the right or up, one metre in front of the camera.
   const toCamera = camera.matrixWorld.clone().invert();
-  // `furthest` is its middle. A car has 2 m in front of that, and is 1.7 m wide.
-  const ahead = furthest ? [-0.85, 0.85].map((z) => [furthest[0] + 2, 0, furthest[2] + z] as const) : [];
-  const slopes = [...points, ...ahead].map((point) => {
+  const slope = (point: Point) => {
     const { x, y, z } = new Vector3(...point).applyMatrix4(toCamera);
     return [x / -z, y / -z] as const;
-  });
-  const [left, right] = [Math.min(...slopes.map(([x]) => x)), Math.max(...slopes.map(([x]) => x))];
-  const [bottom, top] = [Math.min(...slopes.map(([, y]) => y)), Math.max(...slopes.map(([, y]) => y))];
-  // A little air on all sides.
-  const perPixel = 1.03 * Math.max((right - left) / free.width, (top - bottom) / free.height);
+  };
+  const start = slope([0, -NUMBERS, end[2]]);
+  const beside = [...points.map(slope), start];
+  // `furthest` is its middle. A car has 2 m in front of that, and is 1.7 m wide.
+  const ahead = furthest ? [-0.85, 0.85].map((z) => slope([furthest[0] + 2, 0, furthest[2] + z])) : [];
+  const [line, numbers] = [slope(end), slope([end[0], end[1] - NUMBERS, end[2]])];
+  const floor = [line, numbers, ...ahead];
+  const all = [...beside, ...floor];
+  const left = Math.min(...all.map(([x]) => x));
+  const [bottom, top] = [Math.min(...all.map(([, y]) => y)), Math.max(...all.map(([, y]) => y))];
 
-  // The middle of the points goes sideways to the middle of the free part. Up and down the camera
-  // keeps its horizon, unless a point would end up under the text.
+  // The picture with the end of the marks beside the controls (`under` is 0) or below them (1).
+  const air = 0.015 * free.width;
+  const [first, last, edge] = [free.left + air, free.left + free.width - air, canvas.width - free.left - air];
+  const place = (under: number) => {
+    const reach = MathUtils.lerp(last, edge, under);
+    const [besideRight, floorRight] = [beside, floor].map((part) => Math.max(...part.map(([x]) => x))) as [number, number];
+    const perPixel = Math.max((besideRight - left) / (last - first), (floorRight - left) / (reach - first), (1.03 * (top - bottom)) / free.height);
+    // Sideways everything goes to the middle of its room.
+    const x = (first - left / perPixel + Math.min(last - besideRight / perPixel, reach - floorRight / perPixel)) / 2;
+    // Up and down the camera keeps its horizon, unless something would end up under the text or the controls.
+    const lowest = free.top + free.height + bottom / perPixel;
+    const highest = free.top + top / perPixel;
+    const cleared = below + GAP + line[1] / perPixel;
+    const horizon = canvas.height * MathUtils.lerp(wide.horizon, tall.horizon, share);
+    const y = MathUtils.clamp(under > 0 ? Math.max(horizon, MathUtils.lerp(horizon, cleared, under)) : horizon, highest, Math.max(highest, lowest));
+    return { perPixel, x, y };
+  };
+  // Seen along the lane, the marks go up in the picture, so there they are always beside the controls.
+  const hasRoom = free.top + free.height - below >= 2 * GAP && alongLane(canvas.width / canvas.height) === 0;
+  const { perPixel, x, y } = place(hasRoom ? 1 - MathUtils.smoothstep(gone, 0, 0.15) : 0);
+
   camera.fov = 2 * MathUtils.radToDeg(Math.atan((perPixel * canvas.height) / 2));
   camera.aspect = canvas.width / canvas.height;
-  const middleX = free.left + free.width / 2 - (left + right) / 2 / perPixel;
-  const lowest = free.top + free.height + bottom / perPixel; // the horizon at most that far down
-  const highest = free.top + top / perPixel;
-  const middleY = MathUtils.clamp(canvas.height * HORIZON, highest, Math.max(highest, lowest));
-  camera.setViewOffset(canvas.width, canvas.height, canvas.width / 2 - middleX, canvas.height / 2 - middleY, canvas.width, canvas.height);
+  camera.setViewOffset(canvas.width, canvas.height, canvas.width / 2 - x, canvas.height / 2 - y, canvas.width, canvas.height);
 }

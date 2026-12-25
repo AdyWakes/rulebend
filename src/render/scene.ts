@@ -28,6 +28,7 @@ export class Scene {
   readonly #calm = matchMedia("(prefers-reduced-motion: reduce)");
   #stage: Stage | undefined;
   #free: Area = { left: 0, top: 0, width: 1, height: 1 };
+  #below = Infinity;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -42,9 +43,13 @@ export class Scene {
     this.#aim();
   }
 
-  /** Call when the window or the text changes size. `free` is what the text leaves of the canvas. */
-  resize(free: Area): void {
+  /**
+   * Call when the window or the text changes size. `free` is what the text leaves of the canvas. If the
+   * controls are beside it, `below` is where they end.
+   */
+  resize(free: Area, below: number): void {
     this.#free = free;
+    this.#below = below;
     const { clientWidth, clientHeight } = this.#canvas;
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.#renderer.setSize(clientWidth, clientHeight, false);
@@ -81,7 +86,7 @@ export class Scene {
     const { clientWidth, clientHeight } = this.#canvas;
     const canvas = { width: clientWidth, height: clientHeight };
     const { hall } = this.#stage;
-    if (hall) standInHall(this.#camera, hall, this.#stage.furthest, this.#free, canvas);
+    if (hall) standInHall(this.#camera, hall, this.#stage.furthest, this.#free, this.#below, canvas);
     else this.#aimAtBox(this.#stage.box, canvas);
     this.#camera.updateMatrixWorld();
     this.#stage.resizeRulers(this.#camera, clientWidth, clientHeight);

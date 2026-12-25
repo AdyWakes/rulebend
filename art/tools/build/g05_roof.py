@@ -193,7 +193,11 @@ def fitting(p, name, cover):
 
 
 def lights():
-    """Two halves for each fitting, turned 40 degrees outwards, because a round cover also shines sideways."""
+    """Two halves for each fitting, turned 40 degrees outwards, because a round cover also shines sideways.
+
+    The floor has its own copy of each light, which shines the same but has no mirror image. The polished floor
+    mirrored these invisible lights as pale blobs, much brighter than the lamp covers it should show.
+    """
     kit.remove("block_light")
     here = bpy.data.collections["LIGHTS"]
     for o in [o for o in here.objects if o.name.startswith("lamp_")]:
@@ -202,13 +206,21 @@ def lights():
         light = bpy.data.lights.get(name) or bpy.data.lights.new(name, "AREA")
         light.shape, light.size, light.size_y, light.energy = "RECTANGLE", 1.45, 0.07, 30
         light.use_temperature, light.temperature = True, kelvin
+    lane = bpy.data.collections["LANE"]
+    others = bpy.data.collections.get("lit_without_lane") or bpy.data.collections.new("lit_without_lane")
+    if lane.name not in others.children:
+        others.children.link(lane)
+    others.collection_children[0].light_linking.link_state = "EXCLUDE"
     for y in ROWS:
         for x in COLUMNS:
             data = bpy.data.lights["lamp_light_warm" if (x, y) == WARM else "lamp_light"]
             for side, s in (("a", -1), ("b", 1)):
-                o = bpy.data.objects.new(f"lamp_{x}_{y}_{side}", data)
-                here.objects.link(o)
-                o.location, o.rotation_euler = (x, y + s * 0.045, 7.485), (s * math.radians(40), 0, 0)
+                for name, lit in ((f"lamp_{x}_{y}_{side}", others), (f"lamp_{x}_{y}_{side}_floor", lane)):
+                    o = bpy.data.objects.new(name, data)
+                    here.objects.link(o)
+                    o.location, o.rotation_euler = (x, y + s * 0.045, 7.485), (s * math.radians(40), 0, 0)
+                    o.light_linking.receiver_collection = lit
+                    o.visible_glossy = lit is not lane
     view = bpy.context.scene.view_settings  # a camera in this hall is set to its lamps
     view.use_white_balance = True
     view.white_balance_temperature, view.white_balance_tint = 5050, 4

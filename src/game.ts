@@ -66,6 +66,8 @@ export class Game {
     const observer = new ResizeObserver(() => this.#resize());
     observer.observe(this.#stage);
     observer.observe(this.#page);
+    // A hint makes the controls longer. After Go the camera stays where it is, whatever they do.
+    new ResizeObserver(() => this.#runner.state === "ready" && this.#resize()).observe(byId("panel"));
 
     this.#open();
     this.#go.disabled = false;
@@ -186,7 +188,8 @@ export class Game {
   /** Tells the camera which part of the canvas the text and the sliders leave free. */
   #resize(): void {
     const { left, top, width, height } = this.#stage.getBoundingClientRect();
-    this.#scene.resize({ left, top, width, height });
+    const panel = byId("panel").getBoundingClientRect();
+    this.#scene.resize({ left, top, width, height }, panel.left >= left + width ? panel.bottom : Infinity);
     this.#isDirty = true;
   }
 
