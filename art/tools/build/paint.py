@@ -94,10 +94,10 @@ def save(name, *channels, quality=92, exact=False):
     if a.ndim == 2:
         a = np.repeat(a[..., None], 3, -1)
     h, w = a.shape[:2]
-    image = bpy.data.images.new(name, w, h)
+    image = bpy.data.images.new(name, w, h, alpha=a.shape[2] == 4)
     image.colorspace_settings.name = "Non-Color"
     pixels = np.ones((h, w, 4), np.float32)
-    pixels[..., :3] = np.clip(a, 0, 1)
+    pixels[..., :a.shape[2]] = np.clip(a, 0, 1)
     image.pixels.foreach_set(pixels.ravel())
     os.makedirs(TEXTURES, exist_ok=True)
     path = os.path.join(TEXTURES, name + (".png" if exact else ".jpg"))

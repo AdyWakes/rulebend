@@ -176,3 +176,33 @@ the cabinet behind it cut the "²" off. That was a real error. 3) lean limited, 
 - The cool light on the floor is so faint that it cannot be told apart until some strips are switched off (G16).
 
 **Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (23.9s); ALL GREEN
+
+## G12 Lane marks: done
+
+**Facts about real floor marks:** two-part paint is rolled on between strips of tape, so edges are nearly straight but
+torn by a millimetre; the layer is 0.2 to 0.5 mm thick; stencils need bridges to hold the inner parts; paint wears where
+tyres roll and turn; thick paint cracks, and rubber stays on it as dark bands.
+
+**Done:** `lane_edges` (both lines from 0 to 25 m, 52 ticks), 13 numbers `lane_number_00` to `_24`, `goal_zone_fill` with
+its centre line, `goal_zone_line_a` and `_b`. Each number and each part of the zone is a piece of its own with its origin on
+its own mark, so other missions can place them anywhere.
+150 triangles, 4 materials. Textures with coverage in the alpha channel: lines 4096 x 64, zone lines 2048 x 128, zone 1024 x
+2048 (about 540 to 610 px per metre), digits 1024 x 512 (512 px per metre).
+
+**Measured:** zone lines are centred on x = 10.000 and 12.000; their paint is centred in the picture within 0.2 mm; the
+lines are 5 and 9 cm wide with a ragged edge of about 1 mm at each side; digits are 44.5 to 45.7 cm high. All faces look up.
+The numbers read correctly in the GAME render.
+
+**Review:** 1) digits only 34 cm high, an error found by measuring; zone and lines in one plane made a dark seam; worn
+spots like leopard skin; tyre bands at 0.72 m, but the wheels run at 0.76 m. 2) edges like a saw, cracks not visible.
+3) calmer edges, worn streaks in driving direction.
+
+**Doubts**
+- The zone yellow is exactly #E5A823, but AgX turns it a little towards orange. Check it beside the orange car in G16.
+- The zone lies 0.3 mm above the floor and its lines 0.4 to 0.5 mm. A browser cannot separate such small steps from
+  25 m away. It will need polygon offset or a fixed drawing order (G19).
+- The numbers are 45 cm high as asked. From the GAME camera the view flattens them, and 0 to 12 read well on a phone, but
+  16 and 18 at the right edge are hard to read there. A higher camera or longer digits would help.
+- From straight above, "10 to 12" is measured from the middle of each 9 cm line. The game checks 10.00 and 12.00.
+
+**Tests:** unit: Tests 414 passed (414); typecheck: exit 0; mission tester: Tests 21 passed (21); solve: exit 0, long-jump ok on-the-line ok over-the-wall ok, 3 of 3 missions can be used.; build: exit 0; e2e: 14 passed (36.9s); ALL GREEN
