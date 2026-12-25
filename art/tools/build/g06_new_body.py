@@ -8,6 +8,7 @@ import bmesh
 import bpy
 import g06_surface as g
 import g07_charts as charts
+import g08_inside as inside
 import numpy as np
 from kit import Build, text_mesh
 from mathutils import Matrix, Vector
@@ -156,11 +157,7 @@ def body(parts, m):
                     target.add(p, q, [mat, m["seal"]], n, w, chart=chart, uv=uv)
             elif name in GLASS:
                 for piece in islands(pick):
-                    used = np.unique(piece)
-                    p = points.copy()
-                    normal = np.zeros_like(p)
-                    normal[used] = g.normals(f, p[used])
-                    glass.add(p - 0.003 * normal, facing(p, piece, normal), m["glass"], normal)
+                    inside.pane(glass, trim, f, points, piece, name, m, facing)
                     band = 0.034 if name in ("windscreen", "hatch_glass") else 0.0165
                     rubber = [(0.0003, -0.009), (0.0003, 0.0002), (0.0020, 0.0020), (0.0060, 0.0024), (0.0105, 0.0012), (0.0125, -0.0024), (band, -0.0026)]
                     p, q = g.strip(f, points, piece, rubber)
@@ -174,15 +171,7 @@ def body(parts, m):
                     w[: len(piece)] = sub.astype(int)
                     lens = [m["clear"], m["amber_clear"], m["seal"]] if name == "lamp" else [m["red"], m["amber"], m["seal"]]
                     lamps.add(p, q, lens, n, w)
-                    if name == "lamp":  # the housing behind the clear cover
-                        rows = [(0.0014, -0.011), (0.006, -0.050)]
-                        p, q = g.strip(f, points, piece, rows)
-                        lamps.add(p, q, m["housing_dark"])
-                        used = np.unique(piece)
-                        back = points.copy()
-                        normal = np.zeros_like(back)
-                        normal[used] = g.normals(f, back[used])
-                        lamps.add(back - 0.050 * normal, facing(back, piece, normal), [m["housing"], m["housing_dark"]], normal, sub.astype(int))
+                    inside.lamp(lamps, f, points, piece, sub, name, m, facing)
             elif name in ("slot", "intake"):
                 for piece in islands(pick):
                     used = np.unique(piece)
@@ -352,13 +341,6 @@ def fittings(m):
         q = g.from_side(g.body, [2.300], [0.752])[0]
         b.add(blob((0.150, 0.010, 0.040), 5, 3), m["dark"], Matrix.Translation((-q[0], s * (q[1] - 0.0035), q[2] - 0.004)))
         b.add(blob((0.168, 0.020, 0.021), 4, 4), m["plastic"], Matrix.Translation((-q[0], s * (q[1] + 0.012), q[2] + 0.006)))
-        # Round reflectors and bulbs behind the clear covers
-        for v, r in ((0.462, 0.058), (0.588, 0.054)):
-            c = g.from_front(g.body, [v], [0.585])[0]
-            m4 = Matrix.Translation((-c[0] - 0.016, s * c[1], c[2])) @ Matrix.Rotation(math.radians(90), 4, "Y")
-            bowl = [(r * t, -0.030 + 0.030 * t * t) for t in np.linspace(0.16, 1, 6)] + [(r * 1.06, 0.001), (r * 1.06, -0.004)]
-            b.lathe(bowl, m["chrome"], n=24, matrix=m4, closed=False)
-            b.lathe([(0, 0.006), (0.007, 0.004), (0.010, -0.004), (0.010, -0.030)], m["bulb"], n=10, matrix=m4, closed=False)
         # Wheel housing
         for axle in g.AXLES:
             # A liner of rough plastic. It starts behind the pressed lip of the panel.
@@ -385,10 +367,10 @@ def fittings(m):
         b.tube([root * g_flip + (0, 0, 0.004), root * g_flip + (0, 0, 0.022), mid], 0.0048, m["plastic"], n=6)
         b.cyl(root * g_flip - (0, 0, 0.004), root * g_flip + (0, 0, 0.018), 0.012, m["plastic"], n=14, bevel=0.002)
     small_parts(b, m)
-    # Number plates without a number, for G8
-    b.box((0.0025, 0, 0.447), (0.006, 0.44, 0.098), m["plate"], 0.0025, 1)
+    inside.bowls(b, m)
+    inside.plates(b, m)
+    inside.underbody(b, m)
     q = g.from_back(g.body, [0.0], [0.660])[0]
-    b.box((-q[0] - 0.002, 0, 0.660), (0.010, 0.44, 0.098), m["plate"], 0.003, 2, rot=(0, -0.13, 0))
     b.box((-q[0] + 0.004, 0, 0.728), (0.034, 0.50, 0.022), m["plastic"], 0.006, 3)
     b.lathe([(0.021, -0.16), (0.024, -0.16), (0.024, 0.0), (0.0225, 0.0015), (0.021, 0.0), (0.021, -0.15)], m["steel"], n=24, closed=False,
             matrix=Matrix.Translation((-3.965, -0.46, 0.236)) @ Matrix.Rotation(math.radians(-90), 4, "Y"))
@@ -445,35 +427,6 @@ def rail_side(u, z):
     return q, g.normals(g.body, q)
 
 
-def interior(m):
-    """A plain placeholder until G8: floor, dashboard, wheel, seats and bench."""
-    b = Build("car_b_interior", HOME, 62)
-    dark, cloth = m["inside"], m["cloth"]
-    b.span((-2.80, -1.16), (-0.74, 0.74), (0.300, 0.330), dark, bevel=0.01)
-    b.span((-3.70, -2.78), (-0.60, 0.60), (0.300, 0.330), dark, bevel=0.01)
-    b.span((-3.72, -3.05), (-0.62, 0.62), (0.33, 0.70), dark, bevel=0.02)
-    b.span((-1.30, -1.16), (-0.70, 0.70), (0.33, 0.70), dark, bevel=0.02)
-    side = [(-1.62, 0.70), (-1.18, 0.62), (-1.06, 0.80), (-1.14, 0.892), (-1.36, 0.905), (-1.50, 0.885), (-1.60, 0.80)]
-    b.prism(side, 1.40, dark, matrix=Matrix.Translation((0, 0.70, 0)) @ Matrix.Rotation(math.pi / 2, 4, "X"), bevel=0.02, seg=3)
-    b.add(blob((0.24, 0.34, 0.075), 3.2, 3), dark, Matrix.Translation((-1.52, 0.36, 0.905)))
-    for y in (-0.36, 0.36):
-        b.add(blob((0.54, 0.50, 0.19), 3.4, 4), cloth, Matrix.Translation((-2.08, y, 0.500)) @ Matrix.Rotation(-0.10, 4, "Y"))
-        b.add(blob((0.17, 0.49, 0.64), 3.4, 4), cloth, Matrix.Translation((-2.405, y, 0.800)) @ Matrix.Rotation(-0.30, 4, "Y"))
-        b.add(blob((0.10, 0.27, 0.17), 3.0, 3), cloth, Matrix.Translation((-2.535, y, 1.165)) @ Matrix.Rotation(-0.25, 4, "Y"))
-        b.span((-2.33, -1.86), (y - 0.20, y + 0.20), (0.33, 0.44), dark, bevel=0.01)
-    b.add(blob((0.50, 1.20, 0.18), 4.0, 4), cloth, Matrix.Translation((-2.98, 0, 0.53)))
-    b.add(blob((0.17, 1.20, 0.56), 4.0, 4), cloth, Matrix.Translation((-3.27, 0, 0.80)) @ Matrix.Rotation(-0.32, 4, "Y"))
-    m4 = Matrix.Translation((-1.70, 0.36, 0.835)) @ Matrix.Rotation(math.radians(-64), 4, "Y")
-    ring = [(0.178 + 0.0145 * math.cos(t), 0.0145 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 9)]
-    b.lathe(ring, dark, n=28, matrix=m4, closed=False)
-    b.add(blob((0.13, 0.13, 0.05), 3.0, 3), dark, m4 @ Matrix.Translation((0, 0, -0.012)))
-    for t in (0.2, math.pi - 0.2, -math.pi / 2):
-        b.box((0.112, 0, -0.008), (0.135, 0.030, 0.012), dark, 0.004, matrix=m4 @ Matrix.Rotation(t + math.pi / 2, 4, "Z"))
-    b.cyl(m4 @ Vector((0, 0, -0.02)), m4 @ Vector((0, 0, -0.24)), 0.03, dark, n=14)
-    b.add(blob((0.030, 0.235, 0.062), 3.0, 3), dark, Matrix.Translation((-1.76, 0, 1.262)))
-    b.done(angle=40)
-
-
 def build(parts, materials):
     trim = body(parts, materials)
     bars(trim, parts, materials)
@@ -482,4 +435,4 @@ def build(parts, materials):
     trim.done()
     stickers(materials)
     fittings(materials)
-    interior(materials)
+    inside.interior(parts, materials)

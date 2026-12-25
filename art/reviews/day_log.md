@@ -57,3 +57,33 @@ closed end of a trim strip). The random shifts of the textures are the same as b
 - From less than about 3 m the bolts at the foot of the columns now look simpler. No planned camera goes there, only a free camera (G27) could.
 - The walkway had 22 faces at the same place before, where rods meet the frame. They are still there and do not flicker.
 - `kick_plates` (29,934) is now the biggest part of the hall. It was not on the list, so I left it.
+
+## 3. Prompt G8: glass, lamps and the inside of the car
+
+**Five facts about a real hatchback that guided this**
+1. Its windows are clear. One sees through both sides of the car, and the seats are the brightest thing inside.
+2. The windscreen has a black baked border that ends in dots, and rubber around it.
+3. A headlamp is a deep dark box with chrome bowls. The clear cover follows the body, and the bowls sit 2 to 9 cm behind it.
+4. An indicator is a thin coloured lens over a bright shell with a small bulb, so it glows with the light of the room.
+5. A test car has a roll bar, a data box on a seat, and light bars under the roof for the film cameras.
+
+**Rounds** (GAME, CLOSE and more, 1280x720, 128 samples: `g8_round1_*`, `g8_round2_*`, `g8_round3_*`)
+
+| Round | What looked most computer made | Repair |
+|---|---|---|
+| 1 | The inside was black from GAME and CLOSE | The glass acted as a full mirror from behind at flat angles. It now behaves as a thin pane |
+| 1 | The amber lamps had the colour of the paint, with dark lines like wood grain | A yellower lens, clear ribs inside, a brighter shell behind |
+| 1 | Seats and dashboard were too dark, dirt on the glass hid the rest | Lighter cloth, less dirt, two light bars under the roof |
+| 2 | A light wedge stuck out below the windscreen: a corner of the new dashboard | All parts of the inside now end where the body gets narrow |
+| 2 | The rear number plate sank into the tailgate | It follows the slope of the tailgate and stands clear of it |
+| 2 | The arm of the inside mirror came through the roof edge | Shorter arm. The build now stops if anything inside leaves the body |
+
+**Numbers:** car 82,632 triangles without wheels (new inside 22,138), 24 materials. New textures: `car_frit` 256x320, `car_glass` 1024x1024.
+No doubled or empty faces, no loose points, every scale is 1.
+
+**Doubts**
+- The light bars under the roof were not in the prompt. Without them the inside is still visible, but dull. Real test cars have them for the cameras.
+- The finger smudges are only visible from about 2 m.
+- 24 materials are many for one car. The export should join some of the plain ones.
+- In the browser the glass has to be set up again, because Three.js does not know this shader. The numbers are in `g08_inside.py`.
+- The car in the lab file is still the grey box. The render tool puts the real car in its place, as in G6 and G7.
