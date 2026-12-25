@@ -24,6 +24,8 @@ export interface HallCamera {
   readonly points: readonly Point[];
   /** The end of the marks on the floor. It may also be below the controls, which makes everything larger. */
   readonly end: Point;
+  /** The right edge of the goal zone, from its far to its near corner. It may reach below the controls, but not behind them. */
+  readonly edge: readonly [Point, Point];
   /** From here on the camera turns to the view along the lane, until the second x. */
   readonly far: readonly [from: number, to: number];
 }
@@ -44,6 +46,10 @@ export const HALL_CAMERAS: Readonly<Record<string, HallCamera>> = {
       [11, 1.45, 0.85],
     ],
     end: [14.2, 0, 3.4],
+    edge: [
+      [12.15, 0, -2.5],
+      [12.15, 0, 3.4],
+    ],
     far: [14.5, 30],
   },
 };
@@ -62,7 +68,7 @@ const alongLane = (aspect: number) => 1 - MathUtils.smoothstep(aspect, 0.75, 1.2
  */
 export function standInHall(
   camera: PerspectiveCamera,
-  { wide, tall, points, end, far }: HallCamera,
+  { wide, tall, points, end, edge: zone, far }: HallCamera,
   furthest: Point | undefined,
   free: Area,
   below: number,
@@ -86,6 +92,7 @@ export function standInHall(
   // `furthest` is its middle. A car has 2 m in front of that, and is 1.7 m wide.
   const ahead = furthest ? [-0.85, 0.85].map((z) => slope([furthest[0] + 2, 0, furthest[2] + z])) : [];
   const [line, numbers] = [slope(end), slope([end[0], end[1] - NUMBERS, end[2]])];
+  const [zoneFar, zoneNear] = [slope(zone[0]), slope(zone[1])];
   const floor = [line, numbers, ...ahead];
   const all = [...beside, ...floor];
   const left = Math.min(...all.map(([x]) => x));
@@ -94,23 +101,32 @@ export function standInHall(
   // The picture with the end of the marks beside the controls (`under` is 0) or below them (1).
   const air = 0.015 * free.width;
   const [first, last, edge] = [free.left + air, free.left + free.width - air, canvas.width - free.left - air];
-  const place = (under: number) => {
+  const place = (under: number, smaller = 1) => {
     const reach = MathUtils.lerp(last, edge, under);
     const [besideRight, floorRight] = [beside, floor].map((part) => Math.max(...part.map(([x]) => x))) as [number, number];
-    const perPixel = Math.max((besideRight - left) / (last - first), (floorRight - left) / (reach - first), (1.03 * (top - bottom)) / free.height);
+    const perPixel = smaller * Math.max((besideRight - left) / (last - first), (floorRight - left) / (reach - first), (1.03 * (top - bottom)) / free.height);
     // Sideways everything goes to the middle of its room.
     const x = (first - left / perPixel + Math.min(last - besideRight / perPixel, reach - floorRight / perPixel)) / 2;
     // Up and down the camera keeps its horizon, unless something would end up under the text or the controls.
     const lowest = free.top + free.height + bottom / perPixel;
     const highest = free.top + top / perPixel;
-    const cleared = below + GAP + line[1] / perPixel;
+    // Where the edge of the zone goes in under the controls, it has to be below them already.
+    const inside = MathUtils.clamp(((last - x) * perPixel - zoneFar[0]) / (zoneNear[0] - zoneFar[0]), 0, 1);
+    const cleared = below + GAP + MathUtils.lerp(zoneFar[1], zoneNear[1], inside) / perPixel;
     const horizon = canvas.height * MathUtils.lerp(wide.horizon, tall.horizon, share);
-    const y = MathUtils.clamp(under > 0 ? Math.max(horizon, MathUtils.lerp(horizon, cleared, under)) : horizon, highest, Math.max(highest, lowest));
-    return { perPixel, x, y };
+    // Without controls beside the free part, `below` is infinite.
+    const wanted = under > 0 ? Math.max(horizon, MathUtils.lerp(horizon, cleared, under)) : horizon;
+    const y = MathUtils.clamp(wanted, highest, Math.max(highest, lowest));
+    return { perPixel, x, y, isClear: y >= wanted - GAP / 2 };
   };
   // Seen along the lane, the marks go up in the picture, so there they are always beside the controls.
   const hasRoom = free.top + free.height - below >= 2 * GAP && alongLane(canvas.width / canvas.height) === 0;
-  const { perPixel, x, y } = place(hasRoom ? 1 - MathUtils.smoothstep(gone, 0, 0.15) : 0);
+  const under = hasRoom ? 1 - MathUtils.smoothstep(gone, 0, 0.15) : 0;
+  let placed = place(under);
+  // Long controls in a low window: everything gets a little smaller until the marks are out from behind them.
+  for (let smaller = 1.02; under > 0 && !placed.isClear && smaller < 1.5; smaller += 0.02) placed = place(under, smaller);
+  if (under > 0 && !placed.isClear) placed = place(0);
+  const { perPixel, x, y } = placed;
 
   camera.fov = 2 * MathUtils.radToDeg(Math.atan((perPixel * canvas.height) / 2));
   camera.aspect = canvas.width / canvas.height;

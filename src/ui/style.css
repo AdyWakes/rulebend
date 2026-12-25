@@ -499,9 +499,10 @@ button:disabled {
   }
 }
 
-/* A phone on its side. */
-@media (max-height: 500px) and (min-width: 761px) {
+/* A phone on its side. A small one gets narrower controls, so that the lane still fits beside them. */
+@media (max-height: 500px) {
   #app {
+    grid-template-columns: minmax(0, 1fr) clamp(14.5rem, 42vw, 20rem);
     grid-template-rows: auto 7rem minmax(0, 1fr);
     padding: 0.6rem 0.75rem;
   }
@@ -517,7 +518,7 @@ button:disabled {
 }
 
 /* An upright phone: the controls in one strip at the bottom. */
-@media (max-width: 760px) {
+@media (max-width: 760px) and (min-height: 501px) {
   #app {
     grid-template: "header" auto "result" 9.5rem "stage" minmax(0, 1fr) "panel" auto / minmax(0, 1fr);
     padding: 0.6rem;
@@ -534,6 +535,11 @@ button:disabled {
   /* While it plays, the scene gets the room. The card has the target. */
   #app:not([data-state="ready"]) :is(#data, #chance) {
     display: none;
+  }
+
+  /* The text and the result take about 16 rem, and the picture needs 7. An open hint scrolls. */
+  #app:not([data-state="ready"]) #panel {
+    max-height: min(62vh, 100vh - 23rem);
   }
 
   #result {

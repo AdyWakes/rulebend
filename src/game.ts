@@ -48,6 +48,8 @@ export class Game {
     this.#ask.addEventListener("click", () => {
       this.#hints = (this.#hints + 1) % HINTS.length;
       this.#showHints();
+      // Also during a run, when the camera does not react to the controls: a hint may not cover the marks.
+      this.#resize();
     });
     this.#next.addEventListener("click", () => {
       location.hash = MISSIONS[(this.#index + 1) % MISSIONS.length]!.id;
@@ -66,8 +68,9 @@ export class Game {
     const observer = new ResizeObserver(() => this.#resize());
     observer.observe(this.#stage);
     observer.observe(this.#page);
-    // A hint makes the controls longer. After Go the camera stays where it is, whatever they do.
-    new ResizeObserver(() => this.#runner.state === "ready" && this.#resize()).observe(byId("panel"));
+    // A hint makes the controls longer, and so does the button after a win. While something moves the camera
+    // stays where it is, unless the player asks for a hint.
+    new ResizeObserver(() => this.#runner.state !== "running" && this.#resize()).observe(byId("panel"));
 
     this.#open();
     this.#go.disabled = false;
@@ -106,6 +109,8 @@ export class Game {
       this.#goes++;
       if (!this.#isWon) this.#progress.went(this.#mission.id, this.#goes);
       this.#runner.start();
+      this.#hints = 0;
+      this.#showHints();
     } else this.#reset();
     this.#showState();
   }
@@ -117,6 +122,7 @@ export class Game {
     }
     this.#runner.reset();
     this.#scene.reset();
+    this.#resize();
   }
 
   /** After a result, moving a slider is the start of the next try. */
