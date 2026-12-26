@@ -47,9 +47,9 @@ SETUPS = {
     ),
     # The same with softer steps between the parts, and two low lamps over the stair of the observation room.
     "circuits": (
-        {"full": 5.4, "mid": 2.4, "half": 1.3, "low": 0.3},
+        {"car": 5.7, "full": 5.4, "mid": 2.0, "half": 1.3, "low": 0.3},
         (
-            row(("low", -27, -24), ("mid", -21, -18), ("full", -15, -3), ("low", 0, 0)),
+            row(("low", -27, -24), ("mid", -21, -18), ("car", -15, -3), ("low", 0, 0)),
             row(("low", -27, -12), ("half", -9, 0), ("low", 3, 57)),
             row(("low", -27, -6), ("half", -3, -3), ("full", 0, 9), ("mid", 12, 12), ("half", 15, 15), ("low", 18, 57)),
             row(("low", -9, -6)),
