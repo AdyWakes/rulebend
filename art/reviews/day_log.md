@@ -1,6 +1,6 @@
-# Day log, 25 December 2026
+# Day log, 25 and 26 December 2026
 
-Four parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15. Doubts are under each part.
+Five parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16. Doubts are under each part.
 
 ## 1. The open hint
 
@@ -143,32 +143,88 @@ the air valve, dust on the three cabinets and on the duct, and two lanes where t
 - The cleaned lane at the back crosses no cable, but the one in front ends in the empty floor at both sides. That is a soft fade, not a real turn of a machine.
 - The unit, browser and mission tests were not run again on the laptop for G8 and G15, because only art files changed. GitHub ran all of them.
 
-## 5. Prompt G16: reference light (NOT FINISHED)
+## 5. Prompt G16: reference light
 
-Stopped at the usage limit after review round 1 of 3. The target pictures do not exist yet, so G17 must not start.
+**Goal pictures:** `art/reference/target_game.png`, `target_close.png`, `target_hero.png` (1920x1080, 512 samples). They are the goal for every browser prompt.
 
-**Three setups** (`g16_three_setups.png`, GAME, 1280x720, 48 samples), measured with `art/tools/measure.mjs`
+**Final light plan** (`art/tools/build/g16_light.py`, saved in `lab.blend`). There are 116 ceiling lamps in 4 rows. Level 1 is the light each lamp had after G5.
 
-| Area | Target | Before | A: dimmer per row | B: lamps on or off | C: dimmers for parts of a row | C, round 1 |
+| Row | Low (0.3) | Half (1.3) | Mid (2.0) | Full (5.4) | Car (5.7) | Off |
 |---|---|---|---|---|---|---|
-| Lane floor | 140 to 155 | 117.4 | 137.7 | 137.2 | 140.8 | 142.1 |
-| Near floor | 105 to 120 | 129.2 | 144.6 | 126.8 | 118.6 | 119.5 |
-| Back wall, middle | 95 to 115 | 145.2 | 143.8 | 112.2 | 111.4 | 112.1 |
-| Roof | 20 to 30 | 25.4 | 29.9 | 26.6 | 26.3 | 26.6 |
-| Car side | 95 to 120 | 65.4 | 78.7 | 98.1 | 95.6 | 96.8 |
-| Yellow zone | 150 or more | 145.5 | 165.5 | 146.4 | 151.6 | 152.5 |
-| Brightest 1%, average | 220 or more | 223.1 | 226.1 | 210.1 | 209.7 | 210.1 |
+| y = -7.5, camera side | x = -27, -24, 0 | | -21, -18 | | -15 to -3 | 3 to 57 |
+| y = -2.5, in front of the lane | -27 to -12, 3 to 57 | -9 to 0 | | | | |
+| y = 2.5, behind the lane | -27 to -6, 18 to 57 | -3, 15 | 12 | 0 to 9 | | |
+| y = 7.5, at the back wall | -9, -6 (over the stair) | | | | | all others |
 
-C is chosen and saved in `lab.blend` (`g16_light.py`): 9 fittings full (5.8 times the G5 light), 6 half (1.4), 52 low (0.3), 49 off. No light was added, no wall was painted.
+- That is 5 lamps at the car level, 4 full, 3 mid, 6 half, 52 low and 46 off. The lamp at x = 15, y = 2.5 is the warm one of G5 (4000 K), all others have 5000 K.
+- Besides these only the observation room (3500 K) and the screen give light. No light was added and no wall was painted.
+- A lamp that is on looks white, also a dimmed one: its cover is never darker than strength 16. What the brighter cover gives to the hall
+  is taken from the lights of the same lamp, so by calculation its light stays the same.
+- A lamp that is off has its own cover: grey opal plastic with a faint LED board behind it, dark edges and some dust (`lamp_cover_off.jpg`).
+- Nothing in the plan moves or switches, so G17 can bake it.
 
-**Conflict:** the brightest 1% does not fit with the other targets. In the computed mixes, 220 cost about 122 near floor, 116 wall and 94 car side.
-In C 0.37% of the picture (48 samples) reaches 220, and 97% of that is lamps. The search only used the light of the existing fittings.
+**Measured values** (`art/tools/measure.mjs`, average brightness from 0 to 255)
 
-**Tints:** the blue and orange patches came from `floor_a_color.jpg` and are reduced there. In HERO the spread of red minus blue fell from 7 to 2 (test render).
-A red glow of up to +10 beside the car stays: it is light from the paint, and it is gone when the painted body is hidden.
+| Area | Target | Before G16 | Round 1 | Round 3 | target_game |
+|---|---|---|---|---|---|
+| Lane floor | 140 to 155 | 117.4 | 142.1 | 141.0 | **140.8** |
+| Near floor | 105 to 120 | 129.2 | 119.5 | 119.1 | **119.4** |
+| Back wall, middle | 95 to 115 | 145.2 | 112.1 | 114.1 | **113.8** |
+| Roof | 20 to 30 | 25.4 | 26.6 | 26.5 | **26.5** |
+| Car side | 95 to 120 | 65.4 | 96.8 | 95.4 | **96.0** |
+| Yellow zone | 150 or more | 145.5 | 152.5 | 153.1 | **152.0** |
+| Lamps that are on, darkest centre | 240 or more | 236.9 | 223 | 240.2 | **242.8** |
+| Lamps that are off, brightest centre | darker than the lit ones | all were on | 193.4 | 172.6 | **175.2** |
+| Contrast of the numbers 2, 8, 14 | as before | 1.8, 1.8, 1.6 | 1.7, 1.7, 1.9 | 1.7, 1.7, 1.9 | **1.7, 1.7, 2.0** |
+| Contrast of SPEED, 12 m/s, 10 to 12 m | as before | 4.3, 6.2, 5.1 | 3.9, 7.8, 5.4 | 4.0, 7.6, 5.4 | **4.3, 7.8, 5.5** |
 
-**Open**
-- In CLOSE the bonnet lost its long lamp reflection. It came from the back row at x = -9 and less. A few of those lamps at a low level may bring it back; not tested.
-- Review rounds 2 and 3, then `target_game.png`, `target_close.png`, `target_hero.png` at 1920x1080 with 512 samples.
+A first `target_game` had 94.5 on the car side, although round 3 showed 95.4 with fewer samples. The five lamps on the camera side went from 5.4 to 5.7
+and the mid level from 2.4 to 2.0. Then all three pictures were rendered with this final plan.
+
+The old target "brightest 1% at least 220" was dropped by the user. The lamp centres took its place.
+
+**Light along the lane** (`art/tools/light-steps.mjs`, paint and dirt divided out): at least 0.87 of the full light up to x = 7.5, then an even fall to 0.35 at x = 15.5. The largest
+change is 23% per metre, and there is no jump where a dimmed part of a row begins. On the back wall it is 12% per metre.
+
+**Contact shadow** (`target_game.png`): 11 to 17 under the sill and 16 at the front tyre, 138 to 146 on the open floor beside it. Before G16 it was 13 to 19 and 16, against 102 to 110.
+
+**The first comparison** (`g16_three_setups.png`, GAME, 1280x720, 48 samples). The user approved C, adjusted.
+
+| Area | Target | A: dimmer per row | B: lamps on or off | C: dimmers for parts of a row |
+|---|---|---|---|---|
+| Lane floor | 140 to 155 | 137.7 | 137.2 | 140.8 |
+| Near floor | 105 to 120 | 144.6 | 126.8 | 118.6 |
+| Back wall, middle | 95 to 115 | 143.8 | 112.2 | 111.4 |
+| Roof | 20 to 30 | 29.9 | 26.6 | 26.3 |
+| Car side | 95 to 120 | 78.7 | 98.1 | 95.6 |
+| Yellow zone | 150 or more | 165.5 | 146.4 | 151.6 |
+
+**Rounds** (1280x720, 128 samples: `g16_round1_*`, `g16_round2_*`, `g16_round3_*`)
+
+| Round | What looked most computer made | Repair |
+|---|---|---|
+| 1 | Dimmed lamps were grey (223 to 232 in their centre), as if painted | Whiter covers, with less light from the same lamps |
+| 1 | Lamps that are off were plain light bars, brighter than the wall behind them | Their own cover, see above |
+| 1 | The bonnet had lost its long reflection | Two low lamps over the stair |
+| 1 | The light seemed to fall quickly behind the yellow zone | A mid level between full and half. It changed little: at most 20% per metre before, 23% now. There was no hard edge in either |
+| 2 | At the left end of the camera row the light went from low to half to mid | From low straight to two mid lamps, a small change |
+| 3 | The red glow on the floor beside the car, and the very even tyre marks on the lane | Left as they are, see the doubts |
+
+**Tints:** the blue and orange patches came from `floor_a_color.jpg` and are reduced there. In HERO the spread of red minus blue fell from 7 to 3.
+
+**Checks**
+- The 7 lamp meshes have no loose points, doubled faces or turned faces. No mesh in the hall has an unapplied scale, and no picture is missing.
+- Full scene with the car: **418,781 triangles**, the same as before G16, 31,219 below the limit. The hall has 73 materials, 7 of them are lamp covers.
+- One new texture, `lamp_cover_off.jpg`, 1024x64.
+- Unit tests: 435 of 435 pass when nothing else runs. Earlier runs had 3 and 6 failures by time limit, while other programs used the processor.
+- Typecheck, build and the mission check pass (3 of 3 missions, with the same winning ranges as before). No code of the game changed.
+- Browser tests: 22 of 22 pass.
+
+**Doubts**
+- Some values lie close to their limits: near floor (at most 120), back wall (at most 115), car side (at least 95) and lane floor (at least 140). A small change in the browser can push them out.
+- The floor numbers have a contrast of only 1.7 to 2.0 to the floor, about as before G16. They are large and easy to find, but they are worn grey paint, not white.
+- Behind x = 12 the lane gets clearly darker. The number 14 stays readable (2.0), but a mission with a goal beyond 16 m needs more lamps on there.
+- The red glow beside the car is real light from the paint: it is gone when the painted body is hidden. Baked light (G17) will not have it, because the car is hidden for the bake.
+- In the browser a dimmed lamp must also look white. The covers are far brighter than 1 there, so the export has to keep their strength.
 - "Medium High Contrast" from the G16 text is not used: in the computed mixes the roof fell to about 18. The view has no extra contrast look.
-- Tests: typecheck, solve and build pass. Unit tests: 432 of 435 pass, 3 stop at their 5 s time limit (6 did while solve and a render ran beside them). No code of the game changed. The cause is not proven. Browser tests were not run.
+- The covers that are off are seen from GAME only 3 pixels high. The LED board can be seen from nearby, not from there.
