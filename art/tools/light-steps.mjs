@@ -4,8 +4,8 @@
  *   node art/tools/light-steps.mjs EVEN.png PICTURE.png [more.png ...]
  *
  * EVEN is a picture with the same light everywhere (art/reviews/g15_round3_game.png). Both are turned back into linear light
- * and divided, so paint, marks and dirt drop out and only the light is left. The numbers are relative to x = 5.5.
- * "biggest step" is the largest change from one metre to the next. An edge that one can see is far above 25%.
+ * and divided, so paint, marks and dirt drop out and only the light is left. 1.00 is the brightest place of each line.
+ * "biggest step" is the largest change from one place to the next, for each metre.
  */
 import { basename } from "node:path";
 import sharp from "sharp";
@@ -32,16 +32,17 @@ const load = async (path) => {
 };
 // A point of the hall in pixels of 1280 x 720, from game_camera.json.
 const pixel = (x, y, z) => [640 * (1 + (1.1136637926 * (x - 8.2)) / (y + 12.5) + 0.220757857), 360 * (1 - (1.9798467159 * (z - 3.1)) / (y + 12.5))];
-const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i + 0.5); // half metres miss the painted lines and the columns
-const lines = { "lane, y = -1.2": [range(1, 15), -1.2, 0], "in front of the numbers, y = -5": [range(1, 13), -5, 0], "wall, 6.3 m high": [range(-16, 22), 11.9, 6.3] };
+// Half metres miss the painted lines. On the wall every third metre is taken, in the middle between ribs and columns.
+const range = (from, to, step = 1) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
+const lines = { "lane, y = -1.2": [range(1.5, 15.5), -1.2, 0], "in front of the numbers, y = -5": [range(1.5, 13.5), -5, 0], "wall, 6.3 m high": [range(-16.5, 22.5, 3), 11.9, 6.3] };
 const flat = await load(even);
 for (const path of pictures) {
   const look = await load(path);
   console.log(basename(path));
   for (const [name, [xs, y, z]] of Object.entries(lines)) {
     const light = xs.map((x) => look(...pixel(x, y, z)) / flat(...pixel(x, y, z)));
-    const steps = light.slice(1).map((v, i) => Math.max(v / light[i], light[i] / v) - 1);
+    const steps = light.slice(1).map((v, i) => Math.max(v / light[i], light[i] / v) ** (1 / (xs[i + 1] - xs[i])) - 1);
     const most = steps.indexOf(Math.max(...steps));
-    console.log(`  ${name.padEnd(32)} ${light.map((v) => (v / light[xs.indexOf(5.5)]).toFixed(2)).join(" ")}\n${"".padEnd(35)}biggest step ${(steps[most] * 100).toFixed(0)}% between x = ${xs[most]} and ${xs[most + 1]}`);
+    console.log(`  ${name.padEnd(32)} ${light.map((v) => (v / Math.max(...light)).toFixed(2)).join(" ")}\n${"".padEnd(35)}biggest step ${(steps[most] * 100).toFixed(0)}% per metre, between x = ${xs[most]} and ${xs[most + 1]}`);
   }
 }
