@@ -17,4 +17,6 @@ made this way in prompt G7, its glass, lamps, number plates and inside in prompt
 
 The signs of use in the hall (`art/textures/wear_atlas.png`), the cable ramps, the rag and the clipboard were made this way in prompt G15.
 
+The cover of the ceiling lamps that are switched off (`art/textures/lamp_cover_off.jpg`) was made this way in prompt G16, which used nothing from outside.
+
 The letters in the art textures and signs are drawn with Inter (SIL Open Font License 1.1), which comes with Blender.
