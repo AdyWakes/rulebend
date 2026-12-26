@@ -47,7 +47,7 @@ for (const path of positionals) {
   const drawn = [];
   for (const [name, { target: [low, high], polygons }] of Object.entries(areas)) {
     const found = find(polygons);
-    drawn.push(...found);
+    for (const i of found) drawn.push(i);
     const value = mean(found);
     row[`${name} (${high === 255 ? `${low}+` : `${low}-${high}`})`] = `${value.toFixed(1)}${value < low ? " LOW" : value > high ? " HIGH" : ""}`;
   }
