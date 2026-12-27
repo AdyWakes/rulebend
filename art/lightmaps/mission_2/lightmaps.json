@@ -30,6 +30,32 @@
           1.6320667266845703
         ]
       }
+    },
+    "walls": {
+      "file": "walls.exr",
+      "size": 2048,
+      "pixels_per_metre": 32,
+      "samples": 1024,
+      "device": "GPU",
+      "seconds": 1594,
+      "used": 0.656,
+      "buried": 0.0963,
+      "denoised": 0.793,
+      "noise_removed": 0.021,
+      "mean_before": 0.1864,
+      "mean_after": 0.1867,
+      "max": 6.877,
+      "probe": {
+        "pixel": [
+          1688,
+          686
+        ],
+        "value": [
+          6.876863956451416,
+          3.5124199390411377,
+          1.493240475654602
+        ]
+      }
     }
   },
   "light_probes": {
