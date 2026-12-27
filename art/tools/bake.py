@@ -30,6 +30,7 @@ DENSITY = {"walls": 32, "props": 19}  # pixels per metre to try first
 COVERED = 0.015  # metres. A surface with something this close in front of it cannot be seen.
 GROUPS = ("floor", "walls", "props")
 SCALE = math.pi
+ONLY_CPU = False
 
 
 def say(*words):
@@ -75,7 +76,7 @@ def use(device, samples):
     prefs.refresh_devices()
     for d in prefs.devices:
         d.use = d.type == "CUDA"
-    scene.cycles.device = device if any(d.use for d in prefs.devices) else "CPU"
+    scene.cycles.device = device if any(d.use for d in prefs.devices) and not ONLY_CPU else "CPU"
     return scene.cycles.device
 
 
@@ -175,7 +176,9 @@ def bake(mission, group, samples, folder, raw):
     np.save(os.path.join(raw, f"{group}_free.npy"), free[:, :, 0])
     seconds = time.time() - start
     say(f"{group}: {size}x{size}, {samples} samples, {device}, {seconds:.0f} s, {len(whole.data.polygons)} faces, {(pixels[:, :, 0] >= 0).mean():.0%} of the pixels used")
-    finish(mission, group, samples, folder, raw, device, seconds)
+    with open(os.path.join(raw, f"{group}.json"), "w") as f:
+        json.dump({"samples": samples, "device": device, "seconds": round(seconds)}, f)
+    finish(mission, group, folder, raw)
 
 
 # -- after the bake -----------------------------------------------------------------------------------------------------
@@ -264,19 +267,20 @@ def read_exr(path):
     return np.ascontiguousarray(oiio.ImageBuf(path).get_pixels(oiio.FLOAT)[::-1, :, :3])
 
 
-def finish(mission, group, samples, folder, raw, device="", seconds=0):
+def finish(mission, group, folder, raw):
     """Removes pixels inside of things, takes away the noise, fills the gaps and writes the map."""
     pixels = np.load(os.path.join(raw, f"{group}.npy"))
     free = np.load(os.path.join(raw, f"{group}_free.npy"))
     used = pixels[:, :, 0] >= 0
     assert np.isfinite(pixels[used]).all()
     # What lies under something, such as a cabinet or a bolt, is black. Nobody sees it, but it would darken the pixels beside it.
-    buried = used & ((light(pixels) < 1e-4) | (free < 0.25))
+    # So a pixel that is more than half covered takes the light of its neighbours.
+    buried = used & ((light(pixels) < 1e-4) | (free < 0.5))
     good = used & ~buried
-    # Beside it are pixels that are only half covered. They get the light of their open half.
+    # Beside it are pixels that are a little less covered. They get the light of their open part. In a corner without cover `free` is about 0.8.
     near = np.pad(buried, 1)
-    near = np.any([near[dy:dy + used.shape[0], dx:dx + used.shape[1]] for dy in range(3) for dx in range(3)], 0) & good
-    pixels[near] /= np.clip(free[near], 0.25, 1)[:, None]
+    near = np.any([near[dy:dy + used.shape[0], dx:dx + used.shape[1]] for dy in range(3) for dx in range(3)], 0) & good & (free < 0.7)
+    pixels[near] /= free[near][:, None]
     before = {"mean": light(pixels)[good].mean()}
     size = pixels.shape[0]
     smooth, _ = grow(pixels, good, 8)
@@ -313,7 +317,7 @@ def finish(mission, group, samples, folder, raw, device="", seconds=0):
     rough = np.abs(light(pixels) - light(clean if group != "floor" else done))[solid] / np.maximum(light(done)[solid], 1e-3)
     notes = {
         "file": f"{group}.exr", "size": size, "pixels_per_metre": dict(bpy.context.scene["light_density"])[group] if "light_density" in bpy.context.scene else None,
-        "samples": samples, "device": device, "seconds": round(seconds), "used": round(float(used.mean()), 3), "buried": round(float(buried.sum() / used.sum()), 4),
+        **json.load(open(os.path.join(raw, f"{group}.json"))), "used": round(float(used.mean()), 3), "buried": round(float(buried.sum() / used.sum()), 4),
         "denoised": round(float(solid.sum() / used.sum()), 3), "noise_removed": round(float(np.median(rough)), 4),
         "mean_before": round(float(before["mean"]), 4), "mean_after": round(float(light(done)[good].mean()), 4), "max": round(float(done.max()), 3),
         "probe": {"pixel": [int(x), int(y)], "value": [float(v) for v in done[y, x]]},  # the brightest one, y from below
@@ -396,8 +400,11 @@ def render_layers(path, passes, samples, size):
 
 
 def from_maps(folder):
-    """Every surface shines with the value of its map, and nothing else gives light."""
+    """Every surface shines with the value of its map, and nothing else gives light. Bare metal has no diffuse colour, so it stays dark,
+    and the extra layer `paint` says how much of a pixel is not metal."""
     images = []
+    extra = bpy.context.scene.view_layers[0].aovs.add()
+    extra.name, extra.type = "paint", "COLOR"
     for group in GROUPS:
         image = bpy.data.images.load(os.path.join(folder, f"{group}.exr"), check_existing=False)
         image.colorspace_settings.name = "Linear Rec.709"
@@ -430,7 +437,9 @@ def from_maps(folder):
             t.links.new(colour, mix.inputs[6])
             t.links.new(node.outputs[0], mix.inputs[7])
             colour = mix.outputs[2]
-        shine = t.nodes.new("ShaderNodeEmission")
+        shine, paint = t.nodes.new("ShaderNodeEmission"), t.nodes.new("ShaderNodeOutputAOV")
+        some = 0.0 if light_uv.is_metal(m) else 1.0
+        paint.aov_name, paint.inputs["Color"].default_value, shine.inputs["Strength"].default_value = "paint", (some, some, some, 1), some
         t.links.new(colour, shine.inputs[0])
         t.links.new(shine.outputs[0], out.inputs[0])
 
@@ -468,7 +477,7 @@ def check(mission, folder, raw, cameras, samples, size, label, again):
         bpy.context.scene.camera = bpy.data.objects[name]
         from_maps(folder)
         pick, _ = render_layers(stem, False, 32, size)
-        maps = pick("Combined")
+        maps = pick("Combined") / np.maximum(pick("paint"), 0.02)
         for kind, light_ in (("computed", real), ("maps", maps)):
             picture(colour * light_, os.path.join(raw, f"{label}_{name.lower()}_{kind}.png"))
             picture(light_ * 0.18, os.path.join(raw, f"{label}_{name.lower()}_{kind}_light.png"))
@@ -480,6 +489,7 @@ def check(mission, folder, raw, cameras, samples, size, label, again):
 
 if __name__ == "__main__":
     job = json.loads(sys.argv[sys.argv.index("--") + 1])
+    ONLY_CPU = job["cpu"]
     os.makedirs(job["folder"], exist_ok=True)
     os.makedirs(job["raw"], exist_ok=True)
     for step in job["steps"]:
@@ -493,4 +503,4 @@ if __name__ == "__main__":
             check(job["mission"], job["folder"], job["raw"], job["cameras"], job["checkSamples"], job["size"], job["label"], job["again"])
         elif step.startswith("finish:"):
             open_copy(job["mission"])
-            finish(job["mission"], step[7:], job["samples"]["all"], job["folder"], job["raw"])
+            finish(job["mission"], step[7:], job["folder"], job["raw"])

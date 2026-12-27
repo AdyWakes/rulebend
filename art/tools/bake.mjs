@@ -10,6 +10,8 @@
  * part of the lane where the car can be, and run this. The second UV map stays the same for all plans.
  *
  * Also --samples 1024, --cameras GAME,HERO and --size 1280x720 for the check, --again to use its last computed picture.
+ * --cpu does not use the graphics card at all. Without it, a map that fails there is done by the processor.
+ * finish:floor (or walls, props) repeats only what comes after the bake: covered pixels, noise, gaps, file.
  * If Blender is not in its usual folder, put the path of blender.exe into BLENDER.
  */
 import { spawn } from "node:child_process";
@@ -29,6 +31,7 @@ const { values, positionals } = parseArgs({
     size: { type: "string", default: "1280x720" },
     label: { type: "string", default: "bake" },
     again: { type: "boolean", default: false },
+    cpu: { type: "boolean", default: false },
   },
 });
 const all = ["uv", "floor", "walls", "props", "probes", "check"];
@@ -42,7 +45,7 @@ const raw = resolve(tmpdir(), "rulebend-bake", `${values.quick ? "quick_" : ""}$
 mkdirSync(raw, { recursive: true });
 const samples = values.quick ? 32 : Number(values.samples);
 const job = {
-  mission: values.mission, steps, folder, raw, label: values.label, again: values.again,
+  mission: values.mission, steps, folder, raw, label: values.label, again: values.again, cpu: values.cpu,
   // Small pieces cannot be denoised, so the small map gets four times the samples. It has a quarter of the pixels.
   samples: { all: samples, props: samples * 4 },
   cameras: values.cameras.split(","), size: [Number(size[1]), Number(size[2])], checkSamples: values.quick ? 96 : 512,

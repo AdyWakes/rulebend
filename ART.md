@@ -33,6 +33,18 @@ MATERIALS
 - Wear needs a cause: feet, tyres, forklifts, hands, cleaning machines, leaks.
 - This is a used lab, not a ruin. Wear covers about 5 to 15% of a surface.
 
+BAKED LIGHT (G17)
+- The light of the hall is baked: art/lightmaps/<mission>/floor.exr, walls.exr, props.exr. Rebuild them with `npm run bake`.
+- The maps hold ALL diffuse light of the hall, direct and indirect, without the colour of the surfaces. So nothing may add it again:
+  real-time lights only make the shadow and the highlights of the car. No ambient light, hemisphere light or environment light on
+  the diffuse part of a surface that has a map.
+- Scale factor: the numbers in the files are used as they are (scale 1), with lightMapIntensity = 3.14159 (pi). Cycles stores
+  light divided by pi, and Three.js divides by pi itself. A wrong factor makes the hall 3 times too dark.
+- The second UV map is called "light". In Three.js it is uv1, so texture.channel = 1. Copies of one mesh share it, and each
+  object adds its own `light_offset`.
+- Export the hall from lab_bake.blend. lab.blend does not have the second UV map.
+- A change in shape, place or light needs a new bake. A new colour needs one only if the surface is large, because it colours its surroundings.
+
 TEXTURES
 - 512 px per metre in the lane and car, 256 on walls, 128 above 6 m.
 - Hero car 2048. Large tiling sets 1024 or 2048. Props share one 2048 atlas.

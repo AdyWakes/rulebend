@@ -508,12 +508,14 @@ def lay_out(shapes, size, density):
             shape.offsets[obj.name] = at
         else:
             shape.offsets[obj.name] = np.zeros(2, int)
+            piece.place = at
             shape.uv[piece.at] = piece.uv + at
     for shape in shapes:
         if len(shape.objects) > 1 and shape.pieces:
             home = shape.offsets[shape.objects[0].name]
             for piece, at in zip(shape.pieces, shape.block):
-                shape.uv[piece.at] = piece.uv + at + home
+                piece.place = at + home
+                shape.uv[piece.at] = piece.uv + piece.place
             shape.offsets = {name: at - home for name, at in shape.offsets.items()}
 
 
@@ -680,10 +682,63 @@ def turn_out(mesh):
             if sum((f.calc_center_median() - middle).dot(f.normal) * f.calc_area() for f in part) < -1e-8:
                 wrong.append(part)
     if wrong:
+        # The shading normals are stored for each corner. They have to turn with their faces.
+        looks = [n.vector.copy() for n in mesh.corner_normals]
+        turned = {(f.index, v.index) for part in wrong for f in part for v in f.verts}
+        old = {(p.index, mesh.loops[l].vertex_index): -looks[l] for p in mesh.polygons for l in p.loop_indices if (p.index, mesh.loops[l].vertex_index) in turned}
+        custom = mesh.has_custom_normals
         bmesh.ops.reverse_faces(bm, faces=[f for part in wrong for f in part])
         bm.to_mesh(mesh)
+        if custom:
+            for p in mesh.polygons:
+                for l in p.loop_indices:
+                    looks[l] = old.get((p.index, mesh.loops[l].vertex_index), looks[l])
+            mesh.normals_split_custom_set(looks)
+            assert min(a.dot(b.vector) for a, b in zip(looks, mesh.corner_normals)) > 0.999, mesh.name
         print("UV turned", len(wrong), "parts of", mesh.name, "the right way out", flush=True)
     bm.free()
+
+
+def examine(group, shapes, density):
+    """Checks the finished map: the gap between pieces, faces that cover each other inside a piece, and stretching."""
+    size = SIZE[group]
+    page = np.zeros((size + GAP, size + GAP), np.int32)
+    twice = whole = 0
+    even, area = [], []
+    for shape in shapes:
+        for piece in shape.pieces:
+            uv, low = shape.uv[piece.at], piece.place
+            assert (uv > low - 0.01).all() and (uv < low + piece.pixels + 0.01).all(), (shape.name, "leaves its place")
+            for at in shape.offsets.values():
+                x, y = low + at
+                assert x >= 0 and y >= 0 and x + piece.pixels[0] <= size and y + piece.pixels[1] <= size, (shape.name, "leaves the page")
+                page[y:y + piece.pixels[1] + GAP, x:x + piece.pixels[0] + GAP] += 1
+            # How often is the middle of each pixel covered by a face that looks out of the piece?
+            count, begin = np.zeros(piece.pixels[::-1], int), np.cumsum(np.r_[0, shape.total[piece.faces]])
+            for k, f in enumerate(piece.faces):
+                if not isinstance(piece, Cable) and shape.normal[f] @ piece.look < 0.2:
+                    continue
+                ring = uv[begin[k]:begin[k + 1]] - low
+                x0, y0 = np.maximum(np.ceil(ring.min(0) - 0.5), 0).astype(int)
+                x1, y1 = np.minimum(np.floor(ring.max(0) - 0.5) + 1, piece.pixels).astype(int)
+                if x1 <= x0 or y1 <= y0:
+                    continue
+                px, py = np.meshgrid(np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+                inside = np.zeros(px.shape, bool)
+                for (ax, ay), (bx, by) in zip(ring, np.roll(ring, -1, 0)):
+                    cross = (ay > py) != (by > py)
+                    if by != ay:
+                        inside ^= cross & (px < (bx - ax) * (py - ay) / (by - ay) + ax)
+                count[y0:y1, x0:x1] += inside
+            twice, whole = twice + int((count > 1).sum()), whole + int((count > 0).sum())
+            if min(piece.size) >= 4:
+                ratio = np.sort(piece.pixels) / np.sort(piece.size)
+                even.append(ratio.max() / ratio.min())
+                area.append(piece.weight)
+    even, area = np.array(even), np.array(area)
+    print(f"UV {group}: {int((page > 1).sum())} pixels where a gap is smaller than {GAP}, {twice} of {whole} pixels covered twice inside a piece, "
+          f"{area[even < 1.2].sum() / area.sum():.1%} of the area of pieces over 4 pixels keeps its shape within 20%", flush=True)
+    return page
 
 
 def build(start):
@@ -714,6 +769,7 @@ def build(start):
         for shape in some:
             borrow(shape)
             write(shape, SIZE[group], group)
+        examine(group, some, density)
     for obj, group in every.items():
         if group == "floor":
             if obj.name == "floor":
