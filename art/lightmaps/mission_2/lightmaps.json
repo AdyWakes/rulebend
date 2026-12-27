@@ -39,47 +39,47 @@
       "device": "GPU",
       "seconds": 1594,
       "used": 0.656,
-      "buried": 0.0963,
-      "denoised": 0.793,
-      "noise_removed": 0.021,
-      "mean_before": 0.1864,
-      "mean_after": 0.1867,
-      "max": 6.877,
+      "buried": 0.1035,
+      "denoised": 0.789,
+      "noise_removed": 0.0209,
+      "mean_before": 0.1866,
+      "mean_after": 0.1869,
+      "max": 4.749,
       "probe": {
         "pixel": [
-          1688,
-          686
+          1669,
+          695
         ],
         "value": [
-          6.876863956451416,
-          3.5124199390411377,
-          1.493240475654602
+          4.749110698699951,
+          2.657397747039795,
+          1.1703661680221558
         ]
       }
     },
     "props": {
       "file": "props.exr",
       "size": 1024,
-      "pixels_per_metre": 18.43,
+      "pixels_per_metre": 17.34,
       "samples": 4096,
       "device": "GPU",
-      "seconds": 523,
-      "used": 0.224,
-      "buried": 0.0491,
-      "denoised": 0.623,
-      "noise_removed": 0.0033,
-      "mean_before": 0.1989,
-      "mean_after": 0.199,
-      "max": 7.226,
+      "seconds": 491,
+      "used": 0.208,
+      "buried": 0.0438,
+      "denoised": 0.598,
+      "noise_removed": 0.004,
+      "mean_before": 0.1999,
+      "mean_after": 0.2,
+      "max": 5.924,
       "probe": {
         "pixel": [
-          600,
-          628
+          495,
+          707
         ],
         "value": [
-          7.22570276260376,
-          5.331352233886719,
-          3.3429245948791504
+          5.923573017120361,
+          3.4243781566619873,
+          1.585470199584961
         ]
       }
     }

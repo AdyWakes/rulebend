@@ -36,7 +36,7 @@ ON_SOMETHING = ("wear_",)  # thin see-through layers
 # How fine a thing is, compared with the finest one of its map. What is far from every camera needs less.
 FINE = {
     "launcher_": 1.4, "highspeed_camera": 1.2, "concrete_barrier": 1.2, "screen_f": 1.2,
-    "light_gate": 1.6, "wall_near": 0.6, "wall_east": 0.8, "wall_west": 0.6, "columns_near": 0.6,
+    "light_gate": 1.6, "door_lamp": 3.0, "roof_duct": 0.5, "walkway_railing": 1.6, "wall_near": 0.6, "wall_east": 0.8, "wall_west": 0.6, "columns_near": 0.6,
     "roof_": 0.35, "sprinkler": 0.35, "lamp_fitting": 0.45, "cable_tray": 0.35, "cable_reel_hanging": 0.35, "wall_cables": 0.3, "air_line": 0.5, "wear_dust": 0.35,
 }
 FINE_METAL = 0.4
@@ -44,7 +44,9 @@ BLACK = "shadow_gap"  # what one sees in gaps and holes. It is as good as black,
 LONGEST = 30.0  # metres. Longer pieces of the walls are cut behind a column, where x is a multiple of 6.
 BAR = 0.4  # metres. A thin side that is longer can get its own strip, with half of the pixels along it.
 SHARE = 0.12  # if it is at least this part of what one sees of the thing
-ABOVE = 7.6  # metres. No camera is higher than the lamps.
+NEAR = ("launcher_",)  # The camera HERO is 3 m away from it. Here every thin side from 15 cm on gets a strip.
+ABOVE = 7.6  # metres. No camera is higher than the lamps, so nobody sees what looks up there.
+UP = {"walls": 0.5, "props": 0.98}  # how much it has to look up. From far away one can see the upper half of the round duct.
 STRIP = 512  # pixels. A bar or an edge that is made of one long face is never longer, the light changes slowly along it.
 
 
@@ -139,7 +141,7 @@ class Shape:
         return np.concatenate([np.arange(self.start[f], self.start[f] + self.total[f]) for f in faces])
 
 
-def look_around(shapes, solid):
+def look_around(shapes, solid, up):
     """Which faces see the hall, and how well? A face is hidden if 24 rays from it all end at once, inside something, or outside of the hall."""
     points, faces, base = [], [], 0
     for obj in solid:
@@ -160,7 +162,7 @@ def look_around(shapes, solid):
             for f in np.flatnonzero(shape.area >= 1e-9):
                 normal = (turn @ Vector(shape.normal[f])).normalized()
                 corners = [world[v] for v in shape.corner[shape.start[f]:shape.start[f] + shape.total[f]]]
-                if normal.z > 0.5 and min(c.z for c in corners) > ABOVE:
+                if normal.z > up and min(c.z for c in corners) > ABOVE:
                     continue
                 count = 0
                 for n in range(24):
@@ -352,7 +354,8 @@ def cut_up(shape, density):
             piece = mine[g]
             if min(piece.size) >= 1.0 or len(mine) == 1:
                 continue
-            if max(piece.high - piece.low) >= BAR and piece.weight > SHARE * everything:
+            near = shape.name.startswith(NEAR)
+            if max(piece.high - piece.low) >= (0.15 if near else BAR) and piece.weight > (0.01 if near else SHARE) * everything:
                 continue
             beside = {group[k] for f in piece.faces for k in neighbours[f] if k in group} - {g}
             if not beside:
@@ -595,7 +598,7 @@ def on_something(objects, shapes):
     made = []
     groups = {"walls": [], "props": []}
     for group, some in shapes.items():
-        groups[group] = [(s, p, s.objects[0].matrix_world) for s in some if len(s.objects) == 1 for p in s.pieces if not isinstance(p, Cable)]
+        groups[group] = [(s, p, s.objects[0].matrix_world) for s in some if len(s.objects) == 1 for p in s.pieces]
     points, faces, owner = [], [], []
     for group, pieces in groups.items():
         for shape, piece, matrix in pieces:
@@ -603,17 +606,22 @@ def on_something(objects, shapes):
                 corners = shape.corner[shape.start[f]:shape.start[f] + shape.total[f]]
                 faces.append(list(range(len(points), len(points) + len(corners))))
                 points += [matrix @ Vector(shape.co[v]) for v in corners]
-                owner.append((group, shape, piece, matrix))
+                owner.append((group, shape, piece, matrix, f))
     tree = BVHTree.FromPolygons(points, faces)
     for obj in objects:
-        found = {}
+        found, wrong = {}, set()
         for face in obj.data.polygons:
             middle = obj.matrix_world @ face.center
-            if middle.z < 0.004 and face.normal.z > 0.9:
-                found[face.index] = ("floor", None, None, None)
-                continue
-            _, _, k, _ = tree.find_nearest(middle)
-            found[face.index] = owner[k]
+            if middle.z < 0.004 and abs(face.normal.z) > 0.9:
+                found[face.index], under = ("floor", None, None, None, None), Vector((0, 0, 1))
+            else:
+                _, under, k, _ = tree.find_nearest(middle)
+                found[face.index] = owner[k]
+            if (obj.matrix_world.to_3x3() @ face.normal).dot(under) < 0:
+                wrong.add(face.index)
+        if wrong:
+            turn_faces(obj.data, wrong)
+            print("UV turned", len(wrong), "faces of", obj.name, "away from what they lie on", flush=True)
         for group in ("floor", "walls", "props"):
             mine = [f for f, o in found.items() if o[0] == group]
             if not mine:
@@ -632,15 +640,19 @@ def on_something(objects, shapes):
             else:
                 size, layer = SIZE[group], part.data.uv_layers.get(LAYER) or part.data.uv_layers.new(name=LAYER)
                 for f in mine:
-                    _, shape, piece, matrix = found[f]
+                    _, shape, piece, matrix, under = found[f]
                     back = matrix.inverted() @ obj.matrix_world
-                    here = shape.uv[piece.at]
-                    know = np.c_[piece.flat, np.ones(len(piece.flat))]
-                    fit = np.linalg.lstsq(know, here, rcond=None)[0]
+                    if isinstance(piece, Cable):  # it is unrolled, so only the face under the dirt says where the pixels are
+                        ring = slice(shape.start[under], shape.start[under] + shape.total[under])
+                        know, here = shape.co[shape.corner[ring]], shape.uv[ring]
+                    else:
+                        know, here = piece.flat, shape.uv[piece.at]
+                    fit = np.linalg.lstsq(know - know.mean(0), here - here.mean(0), rcond=None)[0]
                     for loop in part.data.polygons[f].loop_indices:
                         co = np.array(back @ part.data.vertices[part.data.loops[loop].vertex_index].co)
-                        spot = np.clip([co @ piece.u, co @ piece.v], piece.low, piece.high)
-                        layer.data[loop].uv = (np.r_[spot, 1] @ fit) / size
+                        spot = co if isinstance(piece, Cable) else np.clip([co @ piece.u, co @ piece.v], piece.low, piece.high)
+                        at = (spot - know.mean(0)) @ fit + here.mean(0)
+                        layer.data[loop].uv = np.clip(at, piece.place, piece.place + piece.pixels) / size
                 keep(part, mine)
                 part.data.uv_layers.active = part.data.uv_layers["UVMap"]
                 part["light_map"], part["light_offset"] = group, (0.0, 0.0, 0.0)
@@ -681,22 +693,31 @@ def turn_out(mesh):
             middle = sum((f.calc_center_median() for f in part), Vector()) / len(part)
             if sum((f.calc_center_median() - middle).dot(f.normal) * f.calc_area() for f in part) < -1e-8:
                 wrong.append(part)
-    if wrong:
-        # The shading normals are stored for each corner. They have to turn with their faces.
-        looks = [n.vector.copy() for n in mesh.corner_normals]
-        turned = {(f.index, v.index) for part in wrong for f in part for v in f.verts}
-        old = {(p.index, mesh.loops[l].vertex_index): -looks[l] for p in mesh.polygons for l in p.loop_indices if (p.index, mesh.loops[l].vertex_index) in turned}
-        custom = mesh.has_custom_normals
-        bmesh.ops.reverse_faces(bm, faces=[f for part in wrong for f in part])
-        bm.to_mesh(mesh)
-        if custom:
-            for p in mesh.polygons:
-                for l in p.loop_indices:
-                    looks[l] = old.get((p.index, mesh.loops[l].vertex_index), looks[l])
-            mesh.normals_split_custom_set(looks)
-            assert min(a.dot(b.vector) for a, b in zip(looks, mesh.corner_normals)) > 0.999, mesh.name
-        print("UV turned", len(wrong), "parts of", mesh.name, "the right way out", flush=True)
+    faces = {f.index for part in wrong for f in part}
     bm.free()
+    if faces:
+        turn_faces(mesh, faces)
+        print("UV turned", len(wrong), "parts of", mesh.name, "the right way out", flush=True)
+
+
+def turn_faces(mesh, faces):
+    """The shading normals are stored for each corner. They have to turn with their faces."""
+    import bmesh
+    looks = [n.vector.copy() for n in mesh.corner_normals]
+    old = {(f, mesh.loops[l].vertex_index): -looks[l] for f in faces for l in mesh.polygons[f].loop_indices}
+    custom = mesh.has_custom_normals
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.reverse_faces(bm, faces=[bm.faces[f] for f in faces])
+    bm.to_mesh(mesh)
+    bm.free()
+    if custom:
+        for f in faces:
+            for l in mesh.polygons[f].loop_indices:
+                looks[l] = old[f, mesh.loops[l].vertex_index]
+        mesh.normals_split_custom_set(looks)
+        assert min(a.dot(b.vector) for a, b in zip(looks, mesh.corner_normals)) > 0.999, mesh.name
 
 
 def examine(group, shapes, density):
@@ -755,7 +776,8 @@ def build(start):
         if known is not shape:
             known.objects.append(obj)
     shapes = {group: list(some.values()) for group, some in shapes.items()}
-    look_around([s for some in shapes.values() for s in some], solid)
+    for group, some in shapes.items():
+        look_around(some, solid, UP[group])
     used = {"floor": FLOOR_PX}
     for group, some in shapes.items():
         density = start[group]

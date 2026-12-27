@@ -27,7 +27,8 @@ LAB, COPY = (os.path.join(ART, "source", n) for n in ("lab.blend", "lab_bake.ble
 # The light plan (art/tools/build/g16_light.py) and the part of the lane where the car can be, in x.
 MISSIONS = {"mission_2": {"light": "circuits", "lane": (-6, 16)}}
 DENSITY = {"walls": 32, "props": 19}  # pixels per metre to try first
-COVERED = 0.015  # metres. A surface with something this close in front of it cannot be seen.
+# Metres. A surface with something this close in front of it cannot be seen. On the walls hang pipes and letters, 1.5 to 3 cm away.
+COVERED = {"floor": 0.015, "walls": 0.03, "props": 0.015}
 GROUPS = ("floor", "walls", "props")
 SCALE = math.pi
 ONLY_CPU = False
@@ -142,7 +143,7 @@ def white_first(material, image):
     node.select, t.nodes.active = True, node
 
 
-def bake(mission, group, samples, folder, raw):
+def bake(mission, group, samples, folder, raw, light_too=True):
     start = time.time()
     open_copy(mission)
     every = list(bpy.context.scene.objects)
@@ -156,7 +157,7 @@ def bake(mission, group, samples, folder, raw):
     image.colorspace_settings.name = "Linear Rec.709"
     for m in {s.material for s in whole.material_slots}:
         white_first(m, image)
-    bpy.context.scene.world.light_settings.distance = COVERED
+    bpy.context.scene.world.light_settings.distance = COVERED[group]
 
     def run(samples, **what):
         def work():
@@ -170,10 +171,12 @@ def bake(mission, group, samples, folder, raw):
         assert (got >= 0).any(), "nothing was baked"
         return got.reshape(size, size, 4)[:, :, :3].copy(), device
 
-    pixels, device = run(samples, type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"})
     free, _ = run(max(64, samples // 4), type="AO")
-    np.save(os.path.join(raw, f"{group}.npy"), pixels)
     np.save(os.path.join(raw, f"{group}_free.npy"), free[:, :, 0])
+    if not light_too:
+        return finish(mission, group, folder, raw)
+    pixels, device = run(samples, type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"})
+    np.save(os.path.join(raw, f"{group}.npy"), pixels)
     seconds = time.time() - start
     say(f"{group}: {size}x{size}, {samples} samples, {device}, {seconds:.0f} s, {len(whole.data.polygons)} faces, {(pixels[:, :, 0] >= 0).mean():.0%} of the pixels used")
     with open(os.path.join(raw, f"{group}.json"), "w") as f:
@@ -501,6 +504,8 @@ if __name__ == "__main__":
             probes(job["mission"], job["folder"])
         elif step == "check":
             check(job["mission"], job["folder"], job["raw"], job["cameras"], job["checkSamples"], job["size"], job["label"], job["again"])
+        elif step.startswith("cover:"):
+            bake(job["mission"], step[6:], job["samples"]["all"], job["folder"], job["raw"], light_too=False)
         elif step.startswith("finish:"):
             open_copy(job["mission"])
             finish(job["mission"], step[7:], job["folder"], job["raw"])

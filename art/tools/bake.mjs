@@ -12,6 +12,7 @@
  * Also --samples 1024, --cameras GAME,HERO and --size 1280x720 for the check, --again to use its last computed picture.
  * --cpu does not use the graphics card at all. Without it, a map that fails there is done by the processor.
  * finish:floor (or walls, props) repeats only what comes after the bake: covered pixels, noise, gaps, file.
+ * cover:floor does the same, but first measures again which pixels are covered by something.
  * If Blender is not in its usual folder, put the path of blender.exe into BLENDER.
  */
 import { spawn } from "node:child_process";
@@ -36,7 +37,7 @@ const { values, positionals } = parseArgs({
 });
 const all = ["uv", "floor", "walls", "props", "probes", "check"];
 const steps = positionals.length ? positionals : all;
-const wrong = steps.filter((step) => !all.includes(step.replace(/^finish:/, "")));
+const wrong = steps.filter((step) => !all.includes(step.replace(/^(finish|cover):/, "")));
 const size = /^(\d+)x(\d+)$/.exec(values.size);
 if (wrong.length || !size || !/^\d+$/.test(values.samples)) throw new Error(`steps: ${all.join(", ")}. Also --samples 1024 and --size 1280x720`);
 
@@ -59,7 +60,7 @@ const read = (part) => {
   log += part;
   const lines = (rest + part).split(/\r?\n/);
   rest = lines.pop();
-  for (const line of lines) if (line.startsWith("DONE ")) console.log(line.slice(5));
+  for (const line of lines) if (line.startsWith("DONE ") || line.startsWith("UV ")) console.log(line.replace("DONE ", ""));
 };
 child.stdout.setEncoding("utf8").on("data", read);
 child.stderr.setEncoding("utf8").on("data", read);
@@ -68,6 +69,6 @@ if (status !== 0) {
   console.error(log.split(/\r?\n/).slice(-25).join("\n"));
   process.exit(1);
 }
-const maps = steps.filter((step) => /^(finish:)?(floor|walls|props)$/.test(step));
+const maps = steps.filter((step) => /^((finish|cover):)?(floor|walls|props)$/.test(step));
 if (maps.length) await checkFiles(folder);
 if (steps.includes("check")) for (const name of job.cameras) await compareLight(raw, values.label, name.toLowerCase(), job.size, JSON.parse(readFileSync(resolve("art/tools/brightness_areas.json"), "utf8")));
