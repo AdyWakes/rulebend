@@ -13,3 +13,6 @@ pictures/
 
 # Python leaves these beside the Blender scripts
 __pycache__/
+
+# Made by `npm run bake -- --quick`
+art/lightmaps/quick_*/
