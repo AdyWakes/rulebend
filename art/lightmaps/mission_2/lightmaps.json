@@ -60,26 +60,26 @@
     "props": {
       "file": "props.exr",
       "size": 1024,
-      "pixels_per_metre": 17.34,
+      "pixels_per_metre": 16.82,
       "samples": 4096,
       "device": "GPU",
-      "seconds": 491,
-      "used": 0.208,
-      "buried": 0.0438,
-      "denoised": 0.598,
-      "noise_removed": 0.004,
-      "mean_before": 0.1999,
-      "mean_after": 0.2,
-      "max": 5.924,
+      "seconds": 569,
+      "used": 0.204,
+      "buried": 0.0689,
+      "denoised": 0.574,
+      "noise_removed": 0.0041,
+      "mean_before": 0.2019,
+      "mean_after": 0.202,
+      "max": 7.676,
       "probe": {
         "pixel": [
-          495,
-          707
+          384,
+          454
         ],
         "value": [
-          5.923573017120361,
-          3.4243781566619873,
-          1.585470199584961
+          7.6755876541137695,
+          5.625357627868652,
+          3.4900877475738525
         ]
       }
     }
