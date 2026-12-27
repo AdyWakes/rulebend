@@ -37,23 +37,23 @@
       "pixels_per_metre": 32,
       "samples": 1024,
       "device": "GPU",
-      "seconds": 1594,
-      "used": 0.656,
-      "buried": 0.1035,
-      "denoised": 0.789,
-      "noise_removed": 0.0209,
-      "mean_before": 0.1866,
-      "mean_after": 0.1869,
-      "max": 4.749,
+      "seconds": 1631,
+      "used": 0.663,
+      "buried": 0.1114,
+      "denoised": 0.843,
+      "noise_removed": 0.0188,
+      "mean_before": 0.1727,
+      "mean_after": 0.173,
+      "max": 7.851,
       "probe": {
         "pixel": [
-          1669,
-          695
+          2009,
+          1157
         ],
         "value": [
-          4.749110698699951,
-          2.657397747039795,
-          1.1703661680221558
+          7.8514018058776855,
+          3.8086867332458496,
+          1.5627295970916748
         ]
       }
     },

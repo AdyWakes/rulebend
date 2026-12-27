@@ -155,6 +155,10 @@ def look_around(shapes, solid, up):
     rng = random.Random(1)
     for shape in shapes:
         shape.open = np.zeros(len(shape.area))
+        shape.mesh.calc_loop_triangles()
+        thirds = defaultdict(list)
+        for t in shape.mesh.loop_triangles:
+            thirds[t.polygon_index].append((t.vertices[:], t.area))
         some = shape.objects if len(shape.objects) < 4 else shape.objects[:: max(1, len(shape.objects) // 3)]
         for obj in some:
             matrix, turn = obj.matrix_world, obj.matrix_world.to_3x3()
@@ -168,9 +172,10 @@ def look_around(shapes, solid, up):
                 for n in range(24):
                     if n == 12 and count or n >= 12 and shape.open[f]:
                         break
-                    share = [rng.random() + 0.02 for _ in corners]
-                    whole = sum(share)
-                    at = sum((c * (s / whole) for c, s in zip(corners, share)), Vector()) + normal * 0.0005
+                    # Any point of the face with the same chance, also far from its middle.
+                    (a, b, c), _ = rng.choices(thirds[f], [area + 1e-12 for _, area in thirds[f]])[0]
+                    s, t = math.sqrt(rng.random()), rng.random()
+                    at = world[a] * (1 - s) + world[b] * (s * (1 - t)) + world[c] * (s * t) + normal * 0.0005
                     ray = Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized() + normal * 1.02
                     hit, other, _, far = tree.ray_cast(at, ray.normalized())
                     if hit is not None and far > 0.12 and other.dot(ray) < 0:

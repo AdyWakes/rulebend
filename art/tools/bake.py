@@ -29,6 +29,8 @@ MISSIONS = {"mission_2": {"light": "circuits", "lane": (-6, 16)}}
 DENSITY = {"walls": 32, "props": 19}  # pixels per metre to try first
 # Metres. A surface with something this close in front of it cannot be seen. On the walls hang pipes and letters, 1.5 to 3 cm away.
 COVERED = {"floor": 0.015, "walls": 0.03, "props": 0.015}
+RIM = {"walls": 3}  # pixels. This far the light goes on under a thing on a wall. Deeper in it stays dark, as between the slats of a vent.
+# Not for the props: there a pixel is wider than the gaps between the slats of a cabinet, so a whole door would count as covered.
 GROUPS = ("floor", "walls", "props")
 SCALE = math.pi
 ONLY_CPU = False
@@ -284,6 +286,10 @@ def finish(mission, group, folder, raw):
     near = np.pad(buried, 1)
     near = np.any([near[dy:dy + used.shape[0], dx:dx + used.shape[1]] for dy in range(3) for dx in range(3)], 0) & good & (free < 0.7)
     pixels[near] /= free[near][:, None]
+    if group in RIM:
+        deep = buried & ~grow(pixels, good, RIM[group])[1]
+        pixels[deep] = np.maximum(pixels[deep], 0.002)
+        good |= deep
     before = {"mean": light(pixels)[good].mean()}
     size = pixels.shape[0]
     smooth, _ = grow(pixels, good, 8)
