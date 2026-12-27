@@ -358,8 +358,8 @@ def probes(mission, folder):
     from mathutils import Vector
     open_copy(mission)
     a, b = MISSIONS[mission]["lane"]
-    along = 12 if b - a <= 22 else 16
-    xs, ys, zs = np.linspace(a, b, along), (-1.5, 1.5), np.linspace(0.3, 4.0, 4)
+    along, up = (12, 4) if b - a <= 22 else (16, 3)  # 96 places for a short and for a long lane
+    xs, ys, zs = np.linspace(a, b, along), (-1.5, 1.5), np.linspace(0.3, 4.0, up)
     bpy.context.view_layer.update()
     graph, scene = bpy.context.evaluated_depsgraph_get(), bpy.context.scene
     for obj in scene.objects:
@@ -374,9 +374,9 @@ def probes(mission, folder):
                 if not hit or normal.z > 0:
                     inside.append((places[-1], thing and thing.name))
     assert 60 <= len(places) <= 100 and not inside, inside
-    step = ((b - a) / (along - 1), (4.0 - 0.3) / 3, 3.0)
+    step = ((b - a) / (along - 1), (4.0 - 0.3) / (up - 1), 3.0)
     grid = {
-        "size": [round(s * n, 4) for s, n in zip(step, (along, 4, 2))], "probes": [along, 4, 2],
+        "size": [round(s * n, 4) for s, n in zip(step, (along, up, 2))], "probes": [along, up, 2],
         "center": [round((a + b) / 2, 4), 2.15, 0.0],
     }
     remember(folder, mission, {"light_probes": {

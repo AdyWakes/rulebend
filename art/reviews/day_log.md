@@ -1,6 +1,6 @@
-# Day log, 25 and 26 December 2026
+# Day log, 25 to 28 December 2026
 
-Five parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16. Doubts are under each part.
+Six parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17. Doubts are under each part.
 
 ## 1. The open hint
 
@@ -228,3 +228,98 @@ change is 23% per metre, and there is no jump where a dimmed part of a row begin
 - In the browser a dimmed lamp must also look white. The covers are far brighter than 1 there, so the export has to keep their strength.
 - "Medium High Contrast" from the G16 text is not used: in the computed mixes the roof fell to about 18. The view has no extra contrast look.
 - The covers that are off are seen from GAME only 3 pixels high. The LED board can be seen from nearby, not from there.
+
+## 6. Prompt G17: baked light
+
+**Result:** three light maps in `art/lightmaps/mission_2`, all baked with the unchanged G16 light plan. `lab.blend` was not changed: all work is in the copy
+`art/source/lab_bake.blend`. One command makes everything again: `npm run bake`.
+
+**Five facts about light in a real hall that guided this**
+1. Long lamps give soft shadows. A shadow is sharp only where the thing touches the floor, and it fades within a metre.
+2. Most light in the upper corners has bounced from the floor and the walls. So the roof is dark, but never black.
+3. Below a stair or a walkway it is darkest close to the wall, and each step shades the next one.
+4. A warm room behind a window leaves a faint warm patch on the floor in front of it.
+5. Dust and paint do not change how much light arrives. They only change how much of it comes back.
+
+**The files**
+
+| Map | Size | Pixels per metre | Samples | Made by | Time | File |
+|---|---|---|---|---|---|---|
+| `floor.exr` | 2048 | 39 | 1024 | graphics card | 37 min | 18.8 MB |
+| `walls.exr`, with the columns | 2048 | 32 | 1024 | graphics card | 27 min | 39.4 MB |
+| `props.exr`, with the roof | 1024 | 16.8 (roof about 6) | 4096 | graphics card | 9 min | 8.8 MB |
+| `lightmaps.json` | | | | | | sizes, scale factor and 96 light sample positions |
+
+- 32-bit OpenEXR, denoised. The `EXRLoader` of Three.js 0.187 reads all three, with 0 bad numbers and 0 black pixels.
+- **Scale factor:** use the numbers as they are, with `lightMapIntensity = 3.14159`. The reason is in ART.md.
+- **No double light:** the maps hold all diffuse light, direct and indirect, without surface colour. Real-time lights may then only make the shadow and the highlights of the car. This rule is in ART.md.
+- The graphics card never ran out of memory (at most 1.8 of 4 GB), so the processor was not needed. `--cpu` is there for that case.
+- **Light sample positions:** 96, in an even grid of 12 x 4 x 2, x = -6 to 16 m, 0.3 to 4 m high. Three.js needs an even grid.
+- **UV check:** no gap under 6 pixels, no overlaps on the walls, 3 of 178,434 pixels on the props, and all pieces keep their shape within 20%.
+
+**Baked light against the diffuse-only render** (GAME, 1280x720, 512 samples, same camera, no car). Brightness is 0 to 255 in the finished picture. The limit is 5%.
+
+| Area | Computed by Blender | From the baked maps | Difference in brightness | Difference in amount of light |
+|---|---|---|---|---|
+| Lane floor | 132.1 | 132.5 | 0.3% | 0.2% |
+| Near floor | 111.1 | 112.5 | 1.2% | 2.1% |
+| Back wall, middle | 109.7 | 109.7 | 0.0% | 0.0% |
+| Roof | 10.5 | 10.6 | 1.4% | 0.7% |
+| Yellow zone | 149.5 | 150.3 | 0.6% | 0.9% |
+| Floor at the back | 117.7 | 118.4 | 0.6% | 0.5% |
+| Teal wall band | 22.8 | 22.7 | −0.1% | −0.1% |
+| Wall above the duct | 74.3 | 74.8 | 0.7% | 1.0% |
+| Wall under the walkway | 95.1 | 94.9 | −0.2% | −0.7% |
+| Columns | 45.8 | 46.0 | 0.5% | 0.8% |
+| Screen | 16.7 | 16.8 | 0.7% | 0.7% |
+| Observation room | 123.9 | 124.1 | 0.1% | −1.9% |
+| Cabinets | 38.2 | 37.8 | −1.1% | −1.6% |
+| Stair beams and steps | 56.2 | 56.2 | 0.0% | 0.2% |
+| Concrete barriers | 88.9 | 88.9 | 0.0% | 0.0% |
+| Launcher | 30.5 | 30.4 | −0.2% | −0.3% |
+| Whole picture | 84.2 | 84.4 | 0.3% | 0.3% |
+
+Whole picture in the other cameras: CLOSE 104.2 and 104.5 (0.1% light), HERO 76.4 and 76.6 (0.1% light).
+
+**How even is it inside the areas?** The picture was also compared in squares of 40 pixels. In GAME half of them are within 0.6% and 90% within 4.3%, in CLOSE within 0.4% and 1.3%, in HERO within 0.4% and 2.9%. The squares above 5% are the near floor below the cleaned
+lane (see the doubts) and thin or very dark things: lamp edges, tripod legs, roof bars.
+
+**The first quick bake** (32 samples) showed these faults, all repaired before the slow bake:
+- The roof was 15.6% too dark, and the stair 10.5%. Two bars of the roof truss and two beams of the stair are inside-out in `lab.blend`. They are turned in the copy only.
+- Hidden faces and small metal parts read pixels that were covered. They now read an open pixel nearby that looks the same way.
+- The launcher was 5.5% too bright, because its thin sides had no pixels of their own.
+
+**Rounds** (`g17_round1_*`, `g17_round2_*`, `g17_round3_*`, all from baked light only)
+
+| Round | What looked most computer made | Repair |
+|---|---|---|
+| 1 | The roof bars were black | The inside-out bars were turned, see above |
+| 1 | The posts of the handrail were black below and brown beside the warm room | They read covered pixels. Now they read open ones |
+| 1 | The steps of the stair ran into each other as one dark smear | Gone after the same changes to the UV map |
+| 2 | A grey patch above and below the wall vent, and light strips between its slats | The test for visible faces looked only at their middles. It now looks at the whole face. Deep under a thing the wall stays dark |
+| 2 | The dust on top of the round duct had the wrong light, and the handrail was a little too dark | The dust sheet was inside-out, and the duct had no pixels on its upper slope. The handrail got finer pixels |
+| 3 | Tyre marks and floor are very even, and nothing shines | Nothing to repair here: baked light has no reflections. They come in G18 to G20 |
+
+Between rounds 1 and 2 the first slow bake of the walls had dark marks around the letters TEST BAY 2 and one pipe. Now pixels closer than 3 cm behind a thing take the light from beside it.
+The faults of round 2 were found only after the slow bake. So the walls were baked twice and the props three times. The floor was baked once.
+
+**Checks**
+- `lab.blend` is byte for byte the same as before G17. The copy has the same 282 lights and the same strength in all 72 shining materials.
+- Copy: no loose points, doubled faces, empty faces or inside-out parts, no unapplied scale, no missing picture. 73 materials, as before.
+- Full scene with the car: **418,783 triangles**, 2 more than before (one cut through the floor for the UV map), 31,217 below the limit.
+- Unit tests: 435 of 435 pass. The first run right after the bakes had 5 failures, all by time limit, while the laptop was hot and slow. The same tests, unchanged, passed in the next run.
+- Browser tests: 22 of 22 pass. Typecheck and build pass. Mission check: 3 of 3 missions, with the same winning ranges as before. No code of the game changed.
+- **Another light plan:** tried with a temporary mission that used the G16 plan "rows" and a lane up to 32 m, floor only, in quick quality. The UV map stayed the same and the light changed. The list
+  of light samples stopped with an error on the longer lane. That is repaired: a longer lane gets 16 x 3 x 2 positions, also 96.
+
+**Doubts**
+- **The cleaned lane and the dust** are up to 5.8% lighter in the maps than in the render, in a band of the near floor. In Blender light passes such a thin layer twice, in the browser it
+  is mixed once. So this is not a fault of the bake, but it will be seen in the game. In G20 the layer can be made a little weaker.
+- **Export from `lab_bake.blend`, not from `lab.blend`.** Only the copy has the second UV map and the turned parts.
+- **67 MB of maps** is far above the 25 MB for the first load. G18 must compress them. A test with 16-bit files gave 3.5 MB for the walls and 1.3 MB for the props, with a typical error below 1%.
+- The roof has only about 6 pixels per metre. That is fine from the game cameras, but not from nearby.
+- Thin things can be more than 5% off in places, though not on average: tripod legs, cables, edges of the lamps. The hanging cables of the far lamps are too light in HERO and one vent of the round duct at the right edge of GAME, by up to 6 of 255.
+- The red glow beside the car is missing, as agreed. The car also casts no baked shadow, so its shadow must come from the real-time light.
+- **Another mission** needs its own light plan first: a new entry in `MISSIONS` in `art/tools/bake.py`. Then `npm run bake -- --mission mission_1` does the rest. The plan itself goes into `SETUPS` in `art/tools/build/g16_light.py`. Mission 1 itself was not baked, because it has no plan yet.
+- The floor was baked before the last correction of the two stair beams and the roof bars (their shading only, not their shape). The floor areas still agree within 2.1%.
+- `lab_bake.blend` holds the light plan of the mission that was baked last. The light maps of each mission have their own folder.
