@@ -56,6 +56,32 @@
           1.493240475654602
         ]
       }
+    },
+    "props": {
+      "file": "props.exr",
+      "size": 1024,
+      "pixels_per_metre": 18.43,
+      "samples": 4096,
+      "device": "GPU",
+      "seconds": 523,
+      "used": 0.224,
+      "buried": 0.0491,
+      "denoised": 0.623,
+      "noise_removed": 0.0033,
+      "mean_before": 0.1989,
+      "mean_after": 0.199,
+      "max": 7.226,
+      "probe": {
+        "pixel": [
+          600,
+          628
+        ],
+        "value": [
+          7.22570276260376,
+          5.331352233886719,
+          3.3429245948791504
+        ]
+      }
     }
   },
   "light_probes": {
