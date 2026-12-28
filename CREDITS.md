@@ -20,4 +20,7 @@ The signs of use in the hall (`art/textures/wear_atlas.png`), the cable ramps, t
 The cover of the ceiling lamps that are switched off (`art/textures/lamp_cover_off.jpg`) was made this way in prompt G16, which used nothing from outside.
 The light maps (`art/lightmaps`) were computed in Blender from our own hall in prompt G17, which used nothing from outside.
 
+The web files (`public/models`) were made from our own Blender files in prompt G18. The tool `ktx` 4.4.2 of the Khronos Group
+(https://github.com/KhronosGroup/KTX-Software, [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)) packed the textures. It is not part of the game.
+
 The letters in the art textures and signs are drawn with Inter (SIL Open Font License 1.1), which comes with Blender.

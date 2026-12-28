@@ -1,5 +1,6 @@
 {
  "note": "Made by `npm run art`. Do not edit.",
+ "version": "1e3e2d6d85",
  "files": {
   "lab_core": 3991268,
   "car": 3613588,
@@ -39,22 +40,6 @@
     "lab_props"
    ]
   },
-  "coat_orm": {
-   "bytes": 153968,
-   "files": [
-    "lab_core",
-    "launcher",
-    "lab_props"
-   ]
-  },
-  "coat_normal": {
-   "bytes": 318309,
-   "files": [
-    "lab_core",
-    "launcher",
-    "lab_props"
-   ]
-  },
   "steel_orm": {
    "bytes": 153722,
    "files": [
@@ -65,6 +50,22 @@
   },
   "steel_normal": {
    "bytes": 180273,
+   "files": [
+    "lab_core",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "coat_orm": {
+   "bytes": 153968,
+   "files": [
+    "lab_core",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "coat_normal": {
+   "bytes": 318309,
    "files": [
     "lab_core",
     "launcher",

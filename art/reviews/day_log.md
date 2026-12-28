@@ -1,6 +1,6 @@
 # Day log, 25 to 28 December 2026
 
-Six parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17. Doubts are under each part.
+Seven parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18. Doubts are under each part.
 
 ## 1. The open hint
 
@@ -323,3 +323,89 @@ The faults of round 2 were found only after the slow bake. So the walls were bak
 - **Another mission** needs its own light plan first: a new entry in `MISSIONS` in `art/tools/bake.py`. Then `npm run bake -- --mission mission_1` does the rest. The plan itself goes into `SETUPS` in `art/tools/build/g16_light.py`. Mission 1 itself was not baked, because it has no plan yet.
 - The floor was baked before the last correction of the two stair beams and the roof bars (their shading only, not their shape). The floor areas still agree within 2.1%.
 - `lab_bake.blend` holds the light plan of the mission that was baked last. The light maps of each mission have their own folder.
+
+## 7. Prompt G18: export for the web
+
+**Result:** four files, 18 shared textures and three small HDR light maps in `public/models`. Together **21.14 MB** and **418,671 triangles**. One command makes and checks everything: `npm run art`.
+G17 was checked first: pushed, GitHub checks green, every area within 5%.
+
+**Five facts about real 3D files for the web that guided this**
+1. A picture that is small to download can still be large on the graphics card. KTX2 stays packed there, WebP and JPG do not.
+2. Every material change costs a draw call. Parts with the same material belong in one mesh, repeated things in one mesh that is drawn many times.
+3. Rounding a corner twice in two different files opens a hair-thin gap. All files must round to the same grid.
+4. A light map needs its own coordinates to be exact to a small part of a pixel, or dark lines appear along the edges of its pieces.
+5. Light has no upper limit of 255. A packed light map must keep numbers above 1, or bright spots go flat.
+
+**The files**
+
+| File | MB | Triangles | Draw calls | Materials | Texture memory (MB) |
+|---|---|---|---|---|---|
+| `lab_core.glb` | 3.99 | 175,530 | 37 | 28 | 8.17 |
+| `car.glb` | 3.61 | 106,368 | 17 | 10 | 25.86 |
+| `launcher.glb` | 1.08 | 29,998 | 18 | 13 | 5.68 |
+| `lab_props.glb` | 3.41 | 106,775 | 22 | 11 | 18.18 |
+| `shared/` (18 textures) | 5.68 | 0 | 0 | 0 | 61.17 |
+| `light/mission_2/` (3 HDR light maps) | 3.36 | 0 | 0 | 0 | 75.50 |
+| **Together** | **21.14** | **418,671** | **94** | 62 | **194.55** |
+| Limit | 25 | 450,000 | 180 | car: 10 | 500 |
+
+The game itself adds about 1.9 MB and the texture reader 0.5 MB, so the first load is about 23.5 MB. The exact number is measured in G19.
+The hall had 418,783 triangles. 112 triangles of the car have no area at all and were left out. Triangles and draw calls are for the whole scene, also what the camera does not see.
+
+**How it is packed**
+- **Shape:** Meshopt without loss. Corners are rounded once, to a grid of 0.24 mm in the hall, 0.12 mm in the launcher and 0.06 mm in the floor, the lane and the car. The largest error is 0.12 mm.
+- **Second UV map:** 16 bits, 32 bits for the lines of the lane, which reach past the edge of the map. The largest error is 0.016 of a light map pixel, so no new seams.
+- **Light maps:** OpenEXR with 16-bit float numbers and DWAB packing, 67 MB before, 3.36 MB now. `EXRLoader` of Three.js 0.187 reads them. **Scale factor 1, `lightMapIntensity` = 3.14159.**
+  Usual error: floor 0.11%, walls 0.61%, props 0.75%. The average light changes by 0.02% at most.
+- **Lamp covers:** their strength above 1 is kept with `KHR_materials_emissive_strength`: 79.8 and 75.6 for full, 28 for middle, 18.2 for half, 16 for low. So dimmed lamps still look white.
+- **Textures:** KTX2. UASTC for the relief maps and the masks of the floor, ETC1S for the rest. The wear texture went from 2.1 MB to 0.37 MB.
+- **Copies:** 116 lamp fittings, 16 roof trusses, 5 barriers, 4 cones, 3 cable reels and 2 light gates are stored once each.
+- **Apart, because the game needs them:** floor, both lines and the fill of the yellow zone, lane edges, numbers, screen, status bar, window, sled, car body, lenses, glass and four wheels with their origin in the axle.
+- **Car:** 23 materials became 10: paint, bumper, wheels, tyres, lamps, lenses, glass, cloth, stickers, small parts. Colours that differ only in tone are in one tiny colour strip.
+
+**Glass values for the browser** (also in `public/models/lab.json`)
+- One pane is a closed body with two faces. Each face lets through 0.932 / 0.945 / 0.938 of red, green and blue, at flat angles 0.86 / 0.935 / 0.895. So one pane takes away 12%.
+- IOR 1.5, roughness 0.02, a dirt film of colour 0.55 / 0.54 / 0.51 over about 2% of it, no shadow.
+- Lenses: clear 0.97 / 0.975 / 0.975, blinker 1 / 0.6 / 0.1, amber 0.98 / 0.36 / 0.03, red 0.86 / 0.03 / 0.018. Window of the control room: 0.80 / 0.90 / 0.85.
+
+**Is anything lost?** Every file was opened again.
+1. *Numbers:* 378,929 different triangles are byte for byte those that came out of Blender, 0 are not.
+2. *Pictures:* the files took the place of all objects in the hall, and Cycles rendered them with the same lamps and cameras. Two renders of the same originals also differ a little, by noise. That is the measure.
+
+| Picture (1280x720, 128 samples) | Average difference of 255 | Pixels that differ by more than 16 | by more than 40 |
+|---|---|---|---|
+| GAME, original against original (only noise) | 1.60 | 0.155% | 0.030% |
+| GAME, original against files | 1.84 | 0.144% | 0.016% |
+| CLOSE, original against original (only noise) | 1.54 | 0.372% | 0.055% |
+| CLOSE, original against files | 1.82 | 0.304% | 0.022% |
+
+The pictures side by side with their difference: `g18_compare_game.jpg`, `g18_compare_close.jpg`.
+
+**Rounds** (`g18_round1_*`, `g18_round2_*`, `g18_round3_*`)
+
+| Round | What was wrong | Repair |
+|---|---|---|
+| 1 | Walls and car much too dark | A fault of the check, not of the files: it broke the lists of which lamp shines on what |
+| 1 | The big screen was black | Also the check: the screen needs a white vertex colour |
+| 1 | Nothing else could be judged in this light | Repeated |
+| 2 | The car paint was too pale and a little pink | The paint reflects in its own colour, and the export had left that out. It is in the file now (`KHR_materials_specular`) |
+| 2 | A star pattern on the covers of the fog lamps | Blender bends the shading of narrow triangles when it opens a file. The file is right. The check now puts the exact values back |
+| 2 | The edges of the car windows were too light | Gone with the paint |
+| 3 | Only noise is left, and a very faint blue on the shoulder of the car, below what the eye can see | Nothing to repair |
+
+**Checks**
+- `lab.blend`, `lab_bake.blend` and `car.blend` are byte for byte the same as before. The scripts only read them.
+- The official glTF checker finds 0 errors. No node is scaled, no loose points, no broken numbers. Wheel axles and sled are exactly where they are in `lab.blend`.
+- No car, wheel or sled in the static files. `npm run art` stops with an error if that happens, or if a limit is passed.
+- 188 triangles lie twice in the same place and 65 tiny ones at lamp edges have bent shading. They are the same in the Blender files, in hidden joints, and cannot be seen.
+- Packing twice gives the same files, byte by byte.
+
+**Tool:** `ktx` 4.4.2 from the official releases of KhronosGroup/KTX-Software on GitHub, SHA-256 of the installer `1f323b0fec19794f5e6c0425a61d4b1da396872a10be862d105f4f4b2d2957fe`. It is unpacked in `art/tools/ktx`, not
+installed and not in Git. WebP was not needed.
+
+**Doubts**
+- **Texture memory** is 195 MB on this graphics card. A phone that cannot use the packed format may need up to 4 times as much for the textures. That belongs to G29.
+- **Light maps** are the largest part of it (75 MB), because 16-bit float has no packed form that keeps the quality.
+- The relief of the floor is nearly invisible (strength 0.04). If memory gets short, its two maps can go.
+- A part of the brake calipers sits in the car body, not in the wheels. That is right, because calipers do not turn.
+- The car has no light map, so it needs its own light in the browser (G19 simple, G20 exact).

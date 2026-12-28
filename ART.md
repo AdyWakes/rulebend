@@ -56,6 +56,15 @@ BUDGET FOR MISSION 2
 - First load under 25 MB. Texture memory under 500 MB on a laptop.
 - 60 fps at 1080p on a GTX 1650, 30 fps on a mid-range phone.
 
+WEB FILES (G18)
+- `npm run art` makes everything in public/models from lab_bake.blend and car.blend, checks it, and stops above the budget.
+  Never edit these files by hand. They are normal Git files, not LFS, because GitHub Pages does not serve LFS files.
+- lab_core, car and launcher load first, then lab_props. Textures of two or more files are in shared/. lab.json lists sizes,
+  the light scale, the floor formula and the glass values.
+- Light maps: 16-bit float OpenEXR (DWAB), scale 1, lightMapIntensity = pi. uv1 counts from the top. Copies add _LIGHT_OFFSET.
+- Names, wheel origins and the sled are fixed: the game finds parts by name.
+- Lamp covers shine with a strength above 1 (KHR_materials_emissive_strength). Do not clamp it.
+
 FILES
 - art/source/lab.blend and car.blend. Collections: ROOM_STATIC, PROPS_STATIC,
   LANE, CAR, LIGHTS, CAMERAS, REF. Object names: lowercase_with_underscores.

@@ -467,8 +467,12 @@ table.push({ file: "light/ (3 HDR light maps)", bytes: sum(lights, "bytes"), tri
 
 // ------------------------------------------------------------------ 5. what the game needs to know
 
+const contents = createHash("sha256");
+for (const path of [...NAMES.map((n) => `${n}.glb`), ...shared.map((j) => `shared/${j.name}.ktx2`)]) contents.update(readFileSync(`${OUT}/${path}`));
+for (const l of lights) contents.update(readFileSync(`${LIGHT}/${l.name}.exr`));
 const manifest = {
   note: "Made by `npm run art`. Do not edit.",
+  version: contents.digest("hex").slice(0, 10), // goes behind every address, so a browser never mixes old and new files
   files: Object.fromEntries(NAMES.map((name) => [name, statSync(`${OUT}/${name}.glb`).size])),
   shared: Object.fromEntries(shared.map((j) => [j.name, { bytes: j.bytes, files: [...j.users].filter((u) => u !== "floor2") }])),
   light: {
