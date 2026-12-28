@@ -488,6 +488,11 @@ Repairs, all only in the hall:
 - In the first full run 12 browser tests failed: they gave the page 5 seconds, and eight of them loaded the hall at once. Tests of rules, words and camera now use the grey view, as they always did, and `tests/e2e/lab.spec.ts` plays the hall by itself. No expected result was changed.
 - Missions 1 and 3 are grey as before and load none of the new files. A test watches that.
 
+**Live page** (`g19_live.jpg`, commit f1c43b5, real Chrome, Radeon, on battery, window of 1600 x 765)
+- The hall was ready 5.6 s after opening. Default friction: fails with 24 cm too far. Reset: 1.6 and 3.6 ms. Friction 0.67: won, stopped at 10.96 m, and the big screen shows the same number.
+- Three runs: 60 pictures per second, 1 of 599 late (24.8 ms). Before the repair, 40 of 214 were late in the first run.
+- Missions 1 and 3 are grey and load none of the new files. No errors in the console.
+
 **Doubts**
 - **Hidden by the panel:** if the car slides far past the zone on a window of 1280 x 720, it stops behind the panel. The grey version has the same fault. The camera was not part of this prompt.
 - **The browser tests of the hall do not run on GitHub,** because there is no graphics card. There, only the fall back to the grey version, the sizes of the files and the fit are tested. Before every push, `npm run test:e2e` has to run on the laptop.
