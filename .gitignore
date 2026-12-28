@@ -16,3 +16,7 @@ __pycache__/
 
 # Made by `npm run bake -- --quick`
 art/lightmaps/quick_*/
+
+# Between results of `npm run art`, and the texture tool of the Khronos Group (see art/tools/art.mjs)
+art/cache/
+art/tools/ktx/

@@ -1,0 +1,215 @@
+{
+ "note": "Made by `npm run art`. Do not edit.",
+ "files": {
+  "lab_core": 3991268,
+  "car": 3613588,
+  "launcher": 1077176,
+  "lab_props": 3413064
+ },
+ "shared": {
+  "coat_color": {
+   "bytes": 96785,
+   "files": [
+    "lab_core",
+    "car",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "steel_color": {
+   "bytes": 149043,
+   "files": [
+    "lab_core",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "floor_a_color": {
+   "bytes": 673814,
+   "files": [
+    "floor",
+    "lab_core"
+   ]
+  },
+  "rubber_color": {
+   "bytes": 198309,
+   "files": [
+    "lab_core",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "coat_orm": {
+   "bytes": 153968,
+   "files": [
+    "lab_core",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "coat_normal": {
+   "bytes": 318309,
+   "files": [
+    "lab_core",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "steel_orm": {
+   "bytes": 153722,
+   "files": [
+    "lab_core",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "steel_normal": {
+   "bytes": 180273,
+   "files": [
+    "lab_core",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "floor_a_orm": {
+   "bytes": 458414,
+   "files": [
+    "floor",
+    "lab_core"
+   ]
+  },
+  "floor_a_normal": {
+   "bytes": 263572,
+   "files": [
+    "floor",
+    "lab_core"
+   ]
+  },
+  "rubber_orm": {
+   "bytes": 162847,
+   "files": [
+    "lab_core",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "rubber_normal": {
+   "bytes": 295243,
+   "files": [
+    "lab_core",
+    "car",
+    "launcher",
+    "lab_props"
+   ]
+  },
+  "floor_b_color": {
+   "bytes": 689366,
+   "files": [
+    "floor"
+   ]
+  },
+  "floor_b_orm": {
+   "bytes": 569526,
+   "files": [
+    "floor"
+   ]
+  },
+  "floor_b_normal": {
+   "bytes": 283042,
+   "files": [
+    "floor"
+   ]
+  },
+  "floor_hall": {
+   "bytes": 428542,
+   "files": [
+    "floor"
+   ]
+  },
+  "floor_slab": {
+   "bytes": 53957,
+   "files": [
+    "floor"
+   ]
+  },
+  "floor_lane": {
+   "bytes": 554841,
+   "files": [
+    "floor"
+   ]
+  }
+ },
+ "light": {
+  "files": {
+   "floor": 502783,
+   "walls": 1999236,
+   "props": 856523
+  },
+  "scale": 1,
+  "intensity": 3.141592653589793,
+  "note": "Light = picture x scale. Three.js divides light maps by pi, so lightMapIntensity is pi. Second UV set (uv1), counted from the top; copies add _LIGHT_OFFSET."
+ },
+ "floor": {
+  "textures": {
+   "a": "floor_a",
+   "b": "floor_b",
+   "hall": "floor_hall",
+   "slab": "floor_slab",
+   "lane": "floor_lane"
+  },
+  "uv": {
+   "a": "(x, y) / 3",
+   "b": "turn((x, y) / 3.7, 31 degrees)",
+   "hall": "((x + 30) / 90, (y + 14) / 26), clamped",
+   "slab": "(x / 6, (y + 3.5) / 6)",
+   "lane": "((x + 6) / 22, (y + 14) / 26), clamped"
+  },
+  "colour": "mix(a, b, hall.r) * slab.r * lane.r * (hall.b * 1.5 + 0.25)",
+  "roughness": "clamp(mix(a.g, b.g, hall.r) + (hall.g - 0.5) * 0.36 + (slab.g - 0.5) * 0.5 + (lane.g - 0.5) * 0.6, 0.18, 0.45)",
+  "normal": "mix(a, b, hall.r), strength 0.04"
+ },
+ "glass": {
+  "tint": [
+   0.932,
+   0.945,
+   0.938
+  ],
+  "edgeTint": [
+   0.86,
+   0.935,
+   0.895
+  ],
+  "edgeFacing": 0.35,
+  "ior": 1.5,
+  "roughness": 0.02,
+  "dirt": [
+   0.55,
+   0.54,
+   0.51
+  ],
+  "dirtMask": "red of car_glass.jpg, about 0.02 on average",
+  "note": "One pane is a closed body with an outer and an inner face. Each face tints once, so a pane takes away 12 percent. It reflects with Fresnel and casts no shadow.",
+  "lenses": {
+   "clear": [
+    0.97,
+    0.975,
+    0.975
+   ],
+   "blinker": [
+    1,
+    0.6,
+    0.1
+   ],
+   "amber": [
+    0.98,
+    0.36,
+    0.03
+   ],
+   "red": [
+    0.86,
+    0.03,
+    0.018
+   ]
+  }
+ }
+}
