@@ -68,11 +68,12 @@ export function hallMaterial(from: Standard, light: THREE.Texture, intensity: nu
 }
 
 /** The pictures of the floor, by the names in lab.json. */
-export type FloorTextures = Readonly<Record<"a_color" | "a_orm" | "a_normal" | "b_color" | "b_orm" | "b_normal" | "hall" | "slab" | "lane", THREE.Texture>>;
+export type FloorTextures = Readonly<Record<"a_color" | "a_orm" | "b_color" | "b_orm" | "hall" | "slab" | "lane", THREE.Texture>>;
 
 /**
  * Two kinds of concrete, mixed by a mask, with the joints of the slabs and the marks of use on top. The
  * formula is the one of the Blender file, see "floor" in lab.json. x and y are those of Blender: y is -z.
+ * Its relief is left out: with a strength of 0.04 nobody sees it, and it costs time on every pixel of the floor.
  */
 export function floorMaterial(from: Standard, light: THREE.Texture, intensity: number, textures: FloorTextures): Standard {
   const material = hallMaterial(from, light, intensity, true);
@@ -103,12 +104,6 @@ export function floorMaterial(from: Standard, light: THREE.Texture, intensity: n
       "#include <roughnessmap_fragment>",
       `float roughnessFactor = clamp( mix( floorAt( floor_a_orm, uvA ).g, floorAt( floor_b_orm, uvB ).g, hall.r )
         + ( hall.g - 0.5 ) * 0.36 + ( slab.g - 0.5 ) * 0.5 + ( lane.g - 0.5 ) * 0.6, 0.18, 0.45 );`,
-    );
-    code = put(
-      code,
-      "#include <normal_fragment_maps>",
-      `vec2 bump = 2.0 * mix( floorAt( floor_a_normal, uvA ).xy, floorAt( floor_b_normal, uvB ).xy, hall.r ) - 1.0;
-      normal = normalize( ( viewMatrix * vec4( 0.04 * bump.x, 1.0, - 0.04 * bump.y, 0.0 ) ).xyz );`,
     );
     shader.fragmentShader = code;
   };

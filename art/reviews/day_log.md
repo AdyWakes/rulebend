@@ -412,8 +412,8 @@ installed and not in Git. WebP was not needed.
 
 ## 8. Prompt G19: the test hall in mission 2
 
-**Result:** mission 2 is played in the test hall now. It reaches 60 pictures per second on both graphics chips of the laptop, so it is **the normal view**. `?lab=0` in the address shows the grey version, `?lab=1` forces the hall.
-G18 was checked first: pushed, GitHub checks green on `main` and on the branch, files equal to the originals, first load under 25 MB (measured now: 23.29 MB).
+**Result:** mission 2 is played in the test hall now. It plays with 60 pictures per second on the GTX 1650 and with 58 to 60 on the weak graphics chip on battery, so it is **the normal view**. `?lab=0` in the address shows the grey version, `?lab=1` forces the hall.
+G18 was checked first: pushed, GitHub checks green on `main` and on the branch, files equal to the originals, first load under 25 MB (measured now: 23.01 MB).
 
 **Does the picture fit the physics?** (key P in the game, and `tests/unit/lab.test.ts`)
 
@@ -428,25 +428,40 @@ G18 was checked first: pushed, GitHub checks green on `main` and on the branch, 
 | First line of the zone, x | 10.0000 m | 10 m | 0.0 mm |
 | Second line of the zone, x | 12.0000 m | 12 m | 0.0 mm |
 
-**Frame rate** (`npm run measure`, whole runs: launch, sliding, result; 1920 x 1080)
+**Frame rate** (`npm run measure` and `npm run measure saving`; whole runs: launch, sliding, result; the laptop on **battery**)
 
-| Graphics chip and size | Pictures per second | Average | Worst | Late (over 20 ms) | Reset | Draw calls | Triangles | Textures | Playable after |
-|---|---|---|---|---|---|---|---|---|---|
-| **GTX 1650**, 1920 x 1080 | **60.0** | 16.67 ms | 16.8 ms | 0 of 642 | 2.1 ms | 93 | 417,949 | 197 MB | 4.4 s |
-| GTX 1650, phone size, 780 x 1688 pixels | 60.0 | 16.67 ms | 16.8 ms | 0 of 428 | 2.3 ms | 91 | 417,891 | 197 MB | 4.5 s |
-| GTX 1650, without the 60 Hz limit | 136 | 7.33 ms | 32 ms | does not apply | 2.6 ms | 93 | 417,949 | 197 MB | 4.2 s |
-| **Radeon in the processor**, 1920 x 1080 | **60.0** | 16.67 ms | 16.8 ms | 0 of 642 | 2.9 ms | 93 | 417,949 | 197 MB | 4.0 s |
-| Radeon, phone size | 60.0 | 16.67 ms | 16.8 ms | 0 of 428 | 2.3 ms | 91 | 417,891 | 197 MB | 4.0 s |
-| Radeon, without the limit | 122 | 8.17 ms | 465 ms | does not apply | 3.1 ms | 93 | 417,949 | 197 MB | 4.0 s |
+| Graphics chip and window | Pictures per second | Average | Worst | Late (over 20 ms) | Reset | Playable after |
+|---|---|---|---|---|---|---|
+| **GTX 1650**, 1920 x 1080, 60 Hz | **60.0** | 16.67 ms | 16.8 ms | 0 of 428 | 2.1 ms | 4.6 s |
+| GTX 1650, real Chrome window, 120 Hz screen | 59.7 | 16.75 ms | 41.8 ms | 6 of 640, all in the first run | 2.2 ms | 4.5 s |
+| GTX 1650, phone size, 780 x 1688 pixels | 60.0 | 16.67 ms | 16.8 ms | 0 of 428 | 2.7 ms | 3.9 s |
+| **Radeon in the processor**, 1920 x 1080, 60 Hz | **57.9** | 17.27 ms | 33.4 ms | 15 of 413 | 2.6 ms | 3.3 s |
+| Radeon, real Chrome window, 120 Hz screen | 59.9 | 16.69 ms | 25.1 ms | 7 of 643, all in the first run; 0 of 643 and 0 of 645 when repeated | 3.7 ms | 3.7 s |
+| Radeon, phone size | 60.0 | 16.67 ms | 16.8 ms | 0 of 428 | 2.3 ms | 3.4 s |
 
-- The rows without the limit only show how much time is left. Pictures pile up there and then come in bursts, so their worst value says nothing about play.
-- First load: **23.29 MB** together (limit 25): 17.7 MB until the game starts, 3.4 MB for the small things, the rest is the game itself. The files came from this computer, so the seconds are without a real line.
-
-- One picture costs 2.3 ms on the GTX 1650 and 11 ms on the Radeon. The most expensive parts are the floor (0.7 ms) and the walls (0.6 ms). Nothing costs over 2 ms on the GTX 1650, so nothing had to go.
+- 93 draw calls, 417,949 triangles, 196 MB of textures.
+- First load: **23.01 MB** together (limit 25): 17.4 MB until the game starts, 3.4 MB for the small things, the rest is the game itself. The files came from this computer, so the seconds are without a real line.
 - The laptop has two graphics chips. **Chrome takes the weaker Radeon by itself**, also when the page asks for the strong one. So both were measured.
+- One picture costs 2.3 ms on the GTX 1650. Its most expensive parts are the floor (0.7 ms) and the walls (0.6 ms), so nothing there costs over 2 ms.
+
+**The first version was not good enough, and only the live page showed it.** The first measurement gave 60.0 on both chips, with 0 late pictures. In the real Chrome on the live page, 40 of 214 pictures of the first run came late. Three reasons:
+- The screen has 120 Hz, and my measurement asked for only 60. The Radeon cannot draw 120 pictures per second, so they came unevenly after 8, 17 or 25 ms.
+- The window had more pixels than 1920 x 1080: the whole screen is 2560 x 1440. There the Radeon reached only 47.5 pictures per second.
+- The laptop ran on battery. One picture took the Radeon about 14 to 17 ms then, and 11 ms in the first measurement. (I did not write down the power state in the first measurement.)
+
+Repairs, all only in the hall:
+
+| Change | Effect on the Radeon | Visible? |
+|---|---|---|
+| The floor is filtered less: 2 instead of 8 samples along the view, only the thin joints keep 8 | about 3 ms less per picture | no: 0.26 of 255 on average over the whole picture |
+| The relief of the floor is left out (its strength was 0.04) | under 1 ms, 0.28 MB less to load | no |
+| Never more pixels than 1920 x 1080. A larger window shows the same picture enlarged | 2560 x 1440 has 1.8 times as many | a little softer on the whole screen |
+| At least 9.3 ms between two pictures: on a screen with 120 Hz every second one | even steps of 16.7 ms | smoother |
+
+`npm run measure` now also opens a real Chrome window on this screen, so this cannot stay hidden again. Tried and taken out again: light maps in half the memory (13.5 against 13.7 ms, no gain worth the code) and fewer pixels than 1920 x 1080 (no late pictures either way).
 
 **How it works**
-- Loading: goal, values and controls are readable at once, with a bar in real MB and a button "Play in the simple view". Hall, car and launcher come first (17.7 MB), then the game starts. The small things (3.4 MB) follow and fade in, never during a run.
+- Loading: goal, values and controls are readable at once, with a bar in real MB and a button "Play in the simple view". Hall, car and launcher come first (17.4 MB), then the game starts. The small things (3.4 MB) follow and fade in, never during a run.
 - If any file is missing, broken or does not arrive for 20 seconds, the grey version comes with a short note. Tested with three kinds of faults. If only the small things are lost, the hall stays.
 - Launch: the sled takes the car back 0.9 m, pushes it up to 12 m/s and stops at the launch point. This is only a picture, 0.43 s long. The physics begins when the car is exactly at its start. Reset works at any moment. Who has "reduce motion" switched on sees no launch.
 - The big screen is drawn from the mission file and the sliders. After a run its last line shows the real result, green or red.
@@ -479,4 +494,5 @@ G18 was checked first: pushed, GitHub checks green on `main` and on the branch, 
 - **Real phones** were not tested, only their size. 197 MB of textures can be too much for an old one. That is G29.
 - The brightness of the car is set by eye (`CAR_LIGHT`). Door 121 / 60 / 40 against 131 / 62 / 37 in the target, bonnet 173 / 110 / 92 against 198 / 117 / 92. G20 does it exactly.
 - The air duct is much darker than in the target (88 against 157), because it mirrors only simple boxes. That is G22.
+- **The weak graphics chip has little time left on battery:** about 14 of 16.7 ms per picture. In a measurement with exactly 60 Hz, 15 of 413 pictures came late. Floor reflections and effects (G21 to G24) will not fit there without quality levels (G29). Windows can give Chrome the GTX 1650: Settings, System, Display, Graphics, Chrome, High performance.
 - On a slow line of 10 Mbit/s the first part takes about 15 s. The button for the simple view is there for that.

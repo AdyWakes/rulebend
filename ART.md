@@ -75,7 +75,10 @@ THE LAB IN THE GAME (G19)
 - The physics is right, the model follows. Key P shows what collides and prints the differences. The limit is 1 cm, and
   tests/unit/lab.test.ts checks it in the files.
 - Props come in only when nothing moves. Until then LIGHT_BEHIND_PROPS lights the black places behind them.
-- `npm run measure` measures on the fast graphics card, `npm run measure saving` on the one that Chrome takes by itself.
+- The weak graphics chip of the laptop has little time left on battery. So: never more pixels than 1920 x 1080 (MOST_PIXELS),
+  at most every second picture of a 120 Hz screen (SHORTEST_FRAME), no relief on the floor, and 8 samples only for its joints.
+- `npm run measure` measures on the fast graphics card, `npm run measure saving` on the one that Chrome takes by itself. Do both
+  on battery before a push that adds something to the picture. It opens a Chrome window for some seconds.
 
 FILES
 - art/source/lab.blend and car.blend. Collections: ROOM_STATIC, PROPS_STATIC,

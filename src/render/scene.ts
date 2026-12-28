@@ -23,6 +23,11 @@ const PATH_AFTER_RESULT = 0.5;
 const FLASH_SECONDS = 1.2;
 /** The lens of the missions that are not in the hall yet. */
 const FOV = 28;
+/**
+ * Every pixel of the lab costs a lot. On a laptop with two graphics cards, Chrome takes the weak one, and that one
+ * can draw so many of them 60 times per second. A larger window shows the same picture enlarged.
+ */
+const MOST_PIXELS = 1920 * 1080;
 /** Before the run the sled pulls the car back, and then pushes it up to its launch point. Metres and seconds. */
 const PULL = { distance: 0.9, back: 0.28 } as const;
 
@@ -60,6 +65,11 @@ export class Scene {
   /** Whether a mission has a lab at all. */
   static hasLab({ id }: GameMission): boolean {
     return id === "on-the-line";
+  }
+
+  /** Is the lab in the picture now? */
+  get isLab(): boolean {
+    return this.#stage?.isLab ?? false;
   }
 
   get isLabReady(): boolean {
@@ -116,7 +126,8 @@ export class Scene {
     this.#free = free;
     this.#below = below;
     const { clientWidth, clientHeight } = this.#canvas;
-    this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const most = this.isLab ? Math.sqrt(MOST_PIXELS / Math.max(1, clientWidth * clientHeight)) : Infinity;
+    this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2, most));
     this.#renderer.setSize(clientWidth, clientHeight, false);
     this.#aim();
   }

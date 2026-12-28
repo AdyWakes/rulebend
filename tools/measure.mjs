@@ -12,11 +12,10 @@ const address = `http://localhost:${PORT}/rulebend/?lab=1#on-the-line`;
 const laptop = { size: "laptop", width: 1536, height: 864, scale: 1.25 }; // 1920 x 1080 with Windows at 125 %
 const phone = { size: "phone size", width: 390, height: 844, scale: 2 };
 const CARD = ["--enable-gpu", "--use-angle=default", ...(isSaving ? [] : ["--force_high_performance_gpu"])];
-const FREE = [...CARD, "--disable-gpu-vsync", "--disable-frame-rate-limit"];
-/** Without the limit of the screen one sees how much time is left. */
 const plans = [
-  { ...laptop, limit: "60 Hz", args: CARD, runs: 3 },
-  { ...laptop, limit: "none", args: FREE, runs: 2 },
+  { ...laptop, limit: "60 Hz", args: CARD, runs: 2 },
+  // The Chrome of this computer with an empty profile. Its window opens for some seconds, with the size and the speed of this screen. This is what a player gets.
+  { size: "whole screen", limit: "the screen", args: [...CARD, "--start-maximized"], isWindow: true, runs: 3 },
   { ...phone, limit: "60 Hz", args: CARD, runs: 2 },
 ];
 
@@ -26,8 +25,16 @@ for (let i = 0; i < 100; i++) {
   await new Promise((done) => setTimeout(done, 100));
 }
 
-async function open(browser, { width, height, scale }) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
+async function open(browser, { width, height, scale, isWindow }) {
+  const page = await browser.newPage(isWindow ? { viewport: null } : { viewport: { width, height }, deviceScaleFactor: scale });
+  // The game can leave out refreshes of the screen. What counts are the pictures that it draws.
+  await page.addInitScript(() => {
+    const { drawElements } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      window.hasDrawn = true;
+      return drawElements.apply(this, args);
+    };
+  });
   const network = await page.context().newCDPSession(page);
   await network.send("Network.enable");
   let bytes = 0;
@@ -49,8 +56,11 @@ async function frames(page) {
         const list = [];
         let last = 0;
         const step = (now) => {
-          if (last) list.push(now - last);
-          last = now;
+          if (window.hasDrawn) {
+            if (last) list.push(now - last);
+            last = now;
+            window.hasDrawn = false;
+          }
           if (app.dataset.state === "ready" || app.dataset.state === "running") requestAnimationFrame(step);
           else done(list);
         };
@@ -71,7 +81,7 @@ async function frames(page) {
 
 try {
   for (const plan of plans) {
-    const browser = await chromium.launch({ args: plan.args });
+    const browser = await chromium.launch({ args: plan.args, ...(plan.isWindow && { headless: false, channel: "chrome" }) });
     try {
       const { page, ready, bytes } = await open(browser, plan);
       const runs = [];

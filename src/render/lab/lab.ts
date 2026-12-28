@@ -18,6 +18,8 @@ const LAMPS = 1;
 const WHEELS = ["wheel_front_left", "wheel_front_right", "wheel_rear_left", "wheel_rear_right"] as const;
 const FIRST = ["lab_core", "car", "launcher"] as const;
 const LATER = "lab_props";
+/** The relief of the second concrete. The browser draws the floor without relief, see `floorMaterial`. */
+const NOT_USED = "floor_b_normal";
 
 /** How far the model is from the physics, in metres. */
 export interface Measured {
@@ -73,7 +75,8 @@ export class Lab {
   /** Fetches what the first picture needs. The props come later, see `addProps`. */
   static async load(renderer: THREE.WebGLRenderer, signal: AbortSignal, onProgress: (progress: Progress) => void): Promise<Lab> {
     const list = await readList(signal);
-    const all = [...FIRST.map((name) => list.files[name]!), ...Object.values(list.shared).map(({ bytes }) => bytes), ...Object.values(list.light.files)].reduce((a, b) => a + b, 0);
+    const pictures = Object.entries(list.shared).filter(([name]) => name !== NOT_USED);
+    const all = [...FIRST.map((name) => list.files[name]!), ...pictures.map(([, { bytes }]) => bytes), ...Object.values(list.light.files)].reduce((a, b) => a + b, 0);
     let got = 0;
     onProgress({ got, all, isLast: false });
     const download = new Download(list, signal, (count) => {
@@ -82,7 +85,7 @@ export class Lab {
     });
     const parts = new Parts(renderer, list);
     const files = FIRST.map((name) => download.get(`${name}.glb`, list.files[name]!));
-    const shared = Object.entries(list.shared).map(([name, { bytes }]) => download.get(`shared/${name}.ktx2`, bytes).then((file) => parts.addTexture(name, file)));
+    const shared = pictures.map(([name, { bytes }]) => download.get(`shared/${name}.ktx2`, bytes).then((file) => parts.addTexture(name, file)));
     const lights = Object.entries(list.light.files).map(([name, bytes]) => download.get(`light/mission_2/${name}.exr`, bytes).then((file) => parts.addLight(name, file)));
     await Promise.all([...files, ...shared, ...lights]);
     // Only now, because all textures have to be there.
@@ -202,12 +205,14 @@ class Parts {
   }
 
   async addFloor(): Promise<void> {
-    const names = ["a_color", "a_orm", "a_normal", "b_color", "b_orm", "b_normal", "hall", "slab", "lane"] as const;
+    const names = ["a_color", "a_orm", "b_color", "b_orm", "hall", "slab", "lane"] as const;
     const textures = await Promise.all(names.map((name) => this.#textures.get(`floor_${name}`)));
     names.forEach((name, i) => {
       const texture = textures[i]!;
       texture.wrapS = texture.wrapT = name === "hall" || name === "lane" ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-      texture.anisotropy = 8;
+      // The floor fills half of the picture. On a weak graphics card, 8 for all of them costs 3 ms more. Only the
+      // thin joints between the slabs need it.
+      texture.anisotropy = name === "slab" ? 8 : 2;
     });
     this.#floor = Object.fromEntries(names.map((name, i) => [name, textures[i]!])) as unknown as FloorTextures;
   }

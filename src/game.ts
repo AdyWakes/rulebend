@@ -18,6 +18,13 @@ const HINTS = ["Hint", "Show formula", "Hide hint"] as const;
 const LAB_IS_NORMAL = true;
 
 /**
+ * Milliseconds between two pictures of the lab, at least. A screen with 120 Hz asks for more pictures than a weak
+ * graphics card can draw, and then some of them come late. Every second one is slower but even, and looks smoother.
+ * At 120 Hz the pictures are 8.3 ms apart, at 100 Hz 10 ms: a slower screen gets every picture.
+ */
+const SHORTEST_FRAME = 9.3;
+
+/**
  * The browser translates the code of the physics when it runs for the first time. That takes long enough to see
  * the car stop just when the sled lets go. So a world that nobody sees goes first. It has nothing to do with the
  * one of the player.
@@ -301,6 +308,10 @@ export class Game {
   }
 
   #frame(time: number): void {
+    if (this.#scene.isLab && time - this.#lastFrame < SHORTEST_FRAME) {
+      requestAnimationFrame((next) => this.#frame(next));
+      return;
+    }
     const seconds = (time - this.#lastFrame) / 1000;
     this.#lastFrame = time;
     const played = this.#runner.advance(seconds);
