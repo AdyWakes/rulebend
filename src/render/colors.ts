@@ -10,4 +10,6 @@ export const COLORS = {
   passed: 0x27a35a,
   danger: 0xd8261c,
   path: 0x1d3a5c,
+  /** The same line on dark walls. */
+  pathInLab: 0x8fd3ff,
 } as const;

@@ -145,6 +145,96 @@ i {
   pointer-events: none;
 }
 
+/* While the lab is loading, the goal and the controls can be read already. */
+#loading {
+  position: relative;
+  grid-area: stage;
+  align-self: center;
+  justify-self: center;
+  display: grid;
+  gap: 0.7rem;
+  width: min(24rem, 100%);
+  text-align: center;
+}
+
+#loading p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+#bar {
+  width: 100%;
+  height: 0.6rem;
+  accent-color: var(--ink);
+}
+
+#simple {
+  justify-self: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: none;
+  box-shadow: inset 0 0 0 2px #8a9298;
+}
+
+[data-view="loading"] #scene {
+  visibility: hidden;
+}
+
+/* In the lab the text stands on the dark roof. */
+[data-view="lab"] :is(header, #result) {
+  color: #fff;
+}
+
+[data-view="lab"] header {
+  --soft: #ccd5da;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
+}
+
+[data-view="lab"] header .stars {
+  color: #ffd84d;
+}
+[data-view="lab"] header {
+  isolation: isolate;
+}
+
+[data-view="lab"] header::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -1.25rem;
+  left: -1.25rem;
+  width: 100vw;
+  height: 11rem;
+  background: linear-gradient(rgb(5 8 11 / 0.75), transparent);
+  pointer-events: none;
+}
+
+/* The picture before the small things came in. It fades out on top of the new one. */
+.last-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: fade 0.7s ease-in-out forwards;
+}
+
+@keyframes fade {
+  to {
+    opacity: 0;
+  }
+}
+
+#note {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--soft);
+}
+
 #panel {
   grid-area: panel;
   /* It grows downwards only, so no button ever moves under the pointer. */

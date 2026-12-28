@@ -65,6 +65,18 @@ WEB FILES (G18)
 - Names, wheel origins and the sled are fixed: the game finds parts by name.
 - Lamp covers shine with a strength above 1 (KHR_materials_emissive_strength). Do not clamp it.
 
+THE LAB IN THE GAME (G19)
+- src/render/lab holds everything. Only mission 2 has it. ?lab=1 forces it, ?lab=0 forces the grey view. Without a
+  graphics card, with "save data" switched on, or after a lost file the grey view comes by itself.
+- Hall surfaces get diffuse light only from the light maps. Do not add lamps for them. Reflections come from simple boxes
+  with the real lamps (surroundings.ts). G22 replaces them, G20 the car light (CAR_LIGHT, by eye).
+- Film: white balance 5050 K, tint 4, as in lab.blend, then AgX, exposure 1 (film.ts). Only for the lab.
+- Car, wheels and sled are drawn from both sides, because a few parts in car.blend are inside out.
+- The physics is right, the model follows. Key P shows what collides and prints the differences. The limit is 1 cm, and
+  tests/unit/lab.test.ts checks it in the files.
+- Props come in only when nothing moves. Until then LIGHT_BEHIND_PROPS lights the black places behind them.
+- `npm run measure` measures on the fast graphics card, `npm run measure saving` on the one that Chrome takes by itself.
+
 FILES
 - art/source/lab.blend and car.blend. Collections: ROOM_STATIC, PROPS_STATIC,
   LANE, CAR, LIGHTS, CAMERAS, REF. Object names: lowercase_with_underscores.

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { carIds } from "../sim/car.ts";
+import { CAR, carIds } from "../sim/car.ts";
 import type { GameMission, Paint, Target } from "../sim/mission.ts";
 import type { Recording, Runner } from "../sim/runner.ts";
 import { stepsIn } from "../sim/step.ts";
@@ -7,7 +7,11 @@ import type { MissionObject, Vec3 } from "../sim/world.ts";
 import { HALL_CAMERAS, standInHall, type HallCamera } from "./cameras.ts";
 import { carBody, carWheel } from "./car.ts";
 import { COLORS } from "./colors.ts";
+import { DebugShapes } from "./debug.ts";
 import { frame, type Area, type Box } from "./framing.ts";
+import { LAB_FILM } from "./lab/film.ts";
+import { Lab, type Measured, type Progress } from "./lab/lab.ts";
+import type { ScreenText } from "./lab/screen.ts";
 import { targetRange } from "../sim/target.ts";
 import { PathLine } from "./path.ts";
 import { RulerLine, declutter } from "./ruler.ts";
@@ -19,6 +23,8 @@ const PATH_AFTER_RESULT = 0.5;
 const FLASH_SECONDS = 1.2;
 /** The lens of the missions that are not in the hall yet. */
 const FOV = 28;
+/** Before the run the sled pulls the car back, and then pushes it up to its launch point. Metres and seconds. */
+const PULL = { distance: 0.9, back: 0.28 } as const;
 
 /** Everything that is drawn. It only looks at the runner, and never changes anything in it. */
 export class Scene {
@@ -29,18 +35,77 @@ export class Scene {
   #stage: Stage | undefined;
   #free: Area = { left: 0, top: 0, width: 1, height: 1 };
   #below = Infinity;
+  #lab: Lab | undefined;
+  #screenText: ScreenText | undefined;
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
-    this.#renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    // A laptop with two graphics cards should take the fast one.
+    this.#renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.#renderer.shadowMap.enabled = true;
   }
 
-  /** Builds the objects of a mission in place of the last one. */
-  show(mission: GameMission, runner: Runner): void {
+  /** Builds the objects of a mission in place of the last one. In the lab only if it is loaded. */
+  show(mission: GameMission, runner: Runner, inLab: boolean): void {
     this.#stage?.dispose();
-    this.#stage = new Stage(mission, runner);
+    const lab = inLab ? this.#lab : undefined;
+    this.#stage = new Stage(mission, runner, lab);
+    // The light in the lab is as strong as in reality. The film of a camera makes a picture of it.
+    this.#renderer.toneMapping = lab ? LAB_FILM : THREE.NoToneMapping;
+    if (lab && this.#screenText) lab.screen.show(this.#screenText);
     this.#aim();
+    if (lab) this.#stage.drawPathOnce(() => this.#renderer.render(this.#stage!.scene, this.#camera));
+  }
+
+  /** Whether a mission has a lab at all. */
+  static hasLab({ id }: GameMission): boolean {
+    return id === "on-the-line";
+  }
+
+  get isLabReady(): boolean {
+    return this.#lab !== undefined;
+  }
+
+  /** Without a graphics card the lab would be a slide show. */
+  get isSlow(): boolean {
+    const gl = this.#renderer.getContext();
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return /swiftshader|llvmpipe|software|basic render/i.test(`${gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}`);
+  }
+
+  /** Fetches the lab and gets it ready behind the scenes. After that `show` can use it. */
+  async loadLab(signal: AbortSignal, onProgress: (progress: Progress) => void): Promise<void> {
+    if (this.#lab) return;
+    const lab = await Lab.load(this.#renderer, signal, onProgress);
+    await this.#prepare((camera, scene) => {
+      scene.add(lab.group);
+      return lab.prepare(lab.group, camera, scene);
+    }, lab);
+    signal.throwIfAborted();
+    this.#lab = lab;
+  }
+
+  /** The small things in the lab. They come in when nothing moves, see `draw`. */
+  async loadProps(signal: AbortSignal): Promise<void> {
+    const lab = this.#lab;
+    if (lab) await this.#prepare((camera, scene) => lab.loadProps(camera, scene, signal), lab);
+  }
+
+  /** The words on the big screen of the lab. */
+  set screenText(text: ScreenText) {
+    this.#screenText = text;
+    if (this.#stage?.isLab) this.#lab?.screen.show(text);
+  }
+
+  /** The programs of the graphics card depend on the light, so they are made in a scene like the real one. */
+  async #prepare(work: (camera: THREE.Camera, scene: THREE.Scene) => Promise<void>, lab: Lab): Promise<void> {
+    const scene = new THREE.Scene();
+    scene.environment = lab.surroundings;
+    const { toneMapping } = this.#renderer;
+    this.#renderer.toneMapping = LAB_FILM;
+    const done = work(this.#camera, scene);
+    this.#renderer.toneMapping = toneMapping;
+    await done;
   }
 
   /**
@@ -62,9 +127,38 @@ export class Scene {
     this.#aim();
   }
 
+  /**
+   * The start of a run in the lab: the sled takes the car back and pushes it up to the launch point. Only the
+   * picture moves, the physics waits. Returns whether there is such a start.
+   */
+  pull(): boolean {
+    return !this.#calm.matches && (this.#stage?.pull() ?? false);
+  }
+
+  /** Shows what collides, on top of the models, or hides it. */
+  toggleShapes(): boolean {
+    return this.#stage?.toggleShapes() ?? false;
+  }
+
+  /** How well the models fit the physics, and what one picture costs. */
+  report(): { readonly fit: Measured[]; readonly picture: Readonly<Record<string, number | string>> } {
+    const { render, memory } = this.#renderer.info;
+    const gl = this.#renderer.getContext();
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return {
+      fit: this.#stage?.measure() ?? [],
+      picture: {
+        triangles: render.triangles, drawCalls: render.calls, textures: memory.textures,
+        textureMegabytes: Math.round(this.#stage ? bytesOfTextures(this.#stage.scene) / 1e5 : 0) / 10,
+        pixels: `${this.#canvas.width} x ${this.#canvas.height}`, card: `${gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}`,
+      },
+    };
+  }
+
   /** Draws the world as it is now. `seconds` is the time since the last frame. */
   draw(seconds: number): void {
     if (!this.#stage) return;
+    if (this.#stage.isLab && this.#stage.isResting && this.#lab!.hasNews) this.#bringIn(this.#lab!);
     if (this.#stage.update(seconds, this.#calm.matches)) this.#aim();
     this.#renderer.render(this.#stage.scene, this.#camera);
   }
@@ -76,7 +170,25 @@ export class Scene {
 
   /** Is there still something moving that is not part of the run? */
   get isBusy(): boolean {
-    return this.#stage?.isFlashing ?? false;
+    return (this.#stage?.isFlashing ?? false) || this.isPulling || (this.#stage?.isLab === true && this.#stage.isResting && this.#lab!.hasNews);
+  }
+
+  /** Is the sled still pushing? */
+  get isPulling(): boolean {
+    return this.#stage?.isPulling ?? false;
+  }
+
+  /** The last picture without the props lies on top of the first one with them, and fades out. */
+  #bringIn(lab: Lab): void {
+    this.#renderer.render(this.#stage!.scene, this.#camera);
+    if (!this.#calm.matches) {
+      const last = document.createElement("canvas");
+      [last.width, last.height, last.className] = [this.#canvas.width, this.#canvas.height, "last-picture"];
+      last.getContext("2d")!.drawImage(this.#canvas, 0, 0);
+      last.addEventListener("animationend", () => last.remove());
+      this.#canvas.after(last);
+    }
+    lab.addProps();
   }
 
   #aim(): void {
@@ -112,6 +224,8 @@ class Stage {
   readonly scene = new THREE.Scene();
   /** Set if the mission is seen from inside the hall. */
   readonly hall: HallCamera | undefined;
+  /** Set if it is drawn with the models of the lab, and not in grey. */
+  readonly #lab: Lab | undefined;
   readonly #runner: Runner;
   readonly #solids = new Map<string, Solid>();
   readonly #rulers: readonly RulerLine[];
@@ -120,6 +234,8 @@ class Stage {
   /** In the order of the recording. */
   readonly #moving: { readonly object: THREE.Object3D; readonly offset: number }[] = [];
   readonly #goal: THREE.MeshStandardMaterial;
+  /** Its colours before the result and after a win. */
+  readonly #goalLook: { readonly color: THREE.Color; readonly glow: number; readonly passed: THREE.Color };
   readonly #followed: { readonly offset: number; readonly at: THREE.Vector3 };
   readonly #view: Box;
   readonly #now: PathLine;
@@ -134,9 +250,15 @@ class Stage {
   readonly #mark: Solid | undefined;
   /** How high and how far the object got, if that is outside the usual view. */
   #furthest: Vec3 | undefined;
+  /** Seconds since the sled began to pull. */
+  #pull: number | undefined;
+  /** Of the car at its start, in m/s. */
+  #speed = 0;
+  #shapes: DebugShapes | undefined;
 
-  constructor(mission: GameMission, runner: Runner) {
+  constructor(mission: GameMission, runner: Runner, lab?: Lab) {
     this.#runner = runner;
+    this.#lab = lab;
     this.#target = mission.target;
     this.hall = HALL_CAMERAS[mission.id];
     const { from, to } = targetRange(mission);
@@ -149,28 +271,95 @@ class Stage {
     for (const object of mission.objects) this.#add(object, look.seeThrough?.includes(object.id) ?? false);
     for (const [id, edge] of Object.entries(look.stripes ?? {})) this.#addStripe(mission.objects.find((one) => one.id === id)!, edge);
 
-    this.#goal = new THREE.MeshStandardMaterial({ color: COLORS.goal, emissive: COLORS.goal, emissiveIntensity: 0.35, transparent: true, depthWrite: false });
-    for (const paint of look.paint) scene.add(paintMesh(paint, this.#goal));
+    if (lab) {
+      // The paint has its own yellow. This colour makes a green of it.
+      this.#goal = lab.goal;
+      this.#goalLook = { color: new THREE.Color(0xffffff), glow: 0, passed: new THREE.Color(0.05, 1, 2) };
+    } else {
+      this.#goal = new THREE.MeshStandardMaterial({ color: COLORS.goal, emissive: COLORS.goal, emissiveIntensity: 0.35, transparent: true, depthWrite: false });
+      this.#goalLook = { color: new THREE.Color(COLORS.goal), glow: 0.35, passed: new THREE.Color(COLORS.passed) };
+      for (const paint of look.paint) scene.add(paintMesh(paint, this.#goal));
+    }
 
     if (look.marks) scene.add((this.#mark = look.marks === "landing" ? cross() : stopLine()));
 
     const size = look.view.x[1] - look.view.x[0];
-    this.#rulers = look.rulers.map((ruler) => new RulerLine(ruler, size));
-    scene.add(...this.#rulers.map(({ group }) => group));
+    // In the lab the numbers are painted on the floor.
+    this.#rulers = lab ? [] : look.rulers.map((ruler) => new RulerLine(ruler, size));
+    for (const { group } of this.#rulers) scene.add(group);
 
-    this.#now = new PathLine(COLORS.path, 3, 0.9, size / 250);
-    this.#last = new PathLine(COLORS.path, 2.5, 0.35, size / 250);
+    this.#now = new PathLine(this.#pathColor, 3, 0.9, size / 250);
+    this.#last = new PathLine(this.#pathColor, 2.5, 0.35, size / 250);
     scene.add(this.#last.line, this.#now.line);
     this.#followed = this.#findFollowed(mission);
 
-    this.#addGround(mission);
-    this.#addLight();
+    if (lab) {
+      scene.background = new THREE.Color(0x05070a);
+      scene.environment = lab.surroundings;
+      scene.add(lab.group);
+      this.#restGoal();
+    } else {
+      this.#addGround(mission);
+      this.#addLight();
+    }
     this.#place(runner.recording, 0, 0);
     this.#addToPath(runner.recording, 0);
   }
 
   get isFlashing(): boolean {
     return this.#flash !== undefined;
+  }
+
+  get isLab(): boolean {
+    return this.#lab !== undefined;
+  }
+
+  get isPulling(): boolean {
+    return this.#pull !== undefined;
+  }
+
+  /** Nothing is on its way, so something in the picture may change. */
+  get isResting(): boolean {
+    return !this.isPulling && this.#runner.state !== "running";
+  }
+
+  get #pathColor(): number {
+    return this.#lab ? COLORS.pathInLab : COLORS.path;
+  }
+
+  /**
+   * The graphics card builds the program of the path line when it draws one for the first time. In the lab that
+   * would stop the picture just when the sled lets go. So this draws one, and the next picture has none.
+   */
+  drawPathOnce(draw: () => void): void {
+    this.#last.add(0, 1, 0);
+    this.#last.add(1, 1, 0);
+    draw();
+    this.#last.clear();
+  }
+
+  /** See `Scene.pull`. */
+  pull(): boolean {
+    if (!this.#lab) return false;
+    this.#pull = 0;
+    return true;
+  }
+
+  toggleShapes(): boolean {
+    if (this.#shapes) {
+      this.#shapes.dispose();
+      this.#shapes = undefined;
+      return false;
+    }
+    this.#shapes = new DebugShapes(this.#ends, this.#target.axis);
+    this.#shapes.update(this.#runner.world);
+    this.scene.add(this.#shapes.group);
+    return true;
+  }
+
+  measure(): Measured[] {
+    const [x, y, z] = this.#runner.recording.at(0) as unknown as Vec3;
+    return this.#lab?.measure({ x, y, z }, this.#ends) ?? [];
   }
 
   /** What has to be in the picture: the view of the mission, and the object if it flies out of it. */
@@ -203,7 +392,7 @@ class Stage {
         this.#setMark(state === "passed");
       }
       if (state === "passed") {
-        this.#goal.color.set(COLORS.passed);
+        this.#goal.color.copy(this.#goalLook.passed);
         this.#now.color = COLORS.passed;
         this.#startFlash(this.#goal, COLORS.passed);
       }
@@ -218,6 +407,8 @@ class Stage {
 
     // One step behind the physics, so there is always a next step to move towards.
     this.#place(recording, Math.max(0, recording.steps - 1), fraction);
+    this.#pushCar(seconds);
+    this.#shapes?.update(this.#runner.world);
     const end = Math.min(recording.steps, this.#pathEnd);
     while (this.#drawnSteps < end) this.#addToPath(recording, ++this.#drawnSteps);
     return this.#widen(recording);
@@ -229,10 +420,9 @@ class Stage {
       this.#last.copy(this.#now);
     }
     this.#now.clear();
-    this.#now.color = COLORS.path;
-    this.#goal.color.set(COLORS.goal);
-    this.#goal.emissive.set(COLORS.goal);
-    this.#goal.emissiveIntensity = 0.35;
+    this.#now.color = this.#pathColor;
+    this.#restGoal();
+    this.#pull = undefined;
     if (this.#hit) {
       const { material } = this.#solids.get(this.#hit)!;
       material.color.set(COLORS.object);
@@ -245,10 +435,18 @@ class Stage {
     this.#drawnSteps = 0;
     this.#state = "ready";
     this.#place(this.#runner.recording, 0, 0);
+    this.#pushCar(0);
     this.#addToPath(this.#runner.recording, 0);
+    this.#shapes?.update(this.#runner.world);
   }
 
   dispose(): void {
+    // The lab stays for the next time. Only what belongs to this mission goes.
+    if (this.#lab) {
+      this.#restGoal();
+      this.scene.remove(this.#lab.group);
+    }
+    this.#shapes?.dispose();
     for (const ruler of this.#rulers) ruler.dispose();
     this.#now.dispose();
     this.#last.dispose();
@@ -259,6 +457,33 @@ class Stage {
       }
       if (object instanceof THREE.DirectionalLight) object.dispose();
     });
+  }
+
+  #restGoal(): void {
+    const { color, glow } = this.#goalLook;
+    this.#goal.color.copy(color);
+    this.#goal.emissive.copy(color);
+    this.#goal.emissiveIntensity = glow;
+  }
+
+  /** Moves the car and the sled together, until the car is back at its start with the speed of the mission. */
+  #pushCar(seconds: number): void {
+    if (!this.#lab) return;
+    const { car, sled, shadow } = this.#lab;
+    let back = 0;
+    if (this.#pull !== undefined) {
+      this.#pull += seconds;
+      // Steady acceleration from standing still, up to the speed that the physics starts with.
+      const push = (2 * PULL.distance) / this.#speed;
+      const left = 1 - (this.#pull - PULL.back) / push;
+      if (this.#pull < PULL.back) back = PULL.distance * THREE.MathUtils.smootherstep(this.#pull, 0, PULL.back);
+      else if (left > 0) back = PULL.distance * (1 - (1 - left) ** 2);
+      else this.#pull = undefined;
+    }
+    for (const part of car) part.position.x -= back;
+    sled.position.x = SLED - back;
+    shadow.position.x = car[0]!.position.x;
+    shadow.position.z = car[0]!.position.z;
   }
 
   #startFlash(material: THREE.MeshStandardMaterial, color: number): void {
@@ -349,6 +574,11 @@ class Stage {
       const index = ids.indexOf(id);
       if (index >= 0) this.#moving.push({ object: shape, offset: 7 * index });
     };
+    if (object.type === "car" && this.#lab) {
+      this.#speed = object.launchSpeed ?? 0;
+      carIds(object.id).forEach((id, i) => this.#moving.push({ object: this.#lab!.car[i]!, offset: 7 * ids.indexOf(id) }));
+      return;
+    }
     if (object.type === "car") {
       carIds(object.id).forEach((id, i) => add(i === 0 ? carBody() : carWheel(), id));
       return;
@@ -403,6 +633,30 @@ class Stage {
     Object.assign(sun.shadow.camera, { left: -half, right: half, top: Math.min(half, 14), bottom: -Math.min(half, 14), near: 0.1, far: 3 * half + y[1] });
     this.scene.add(sun, sun.target);
   }
+}
+
+/** Where the front of the sled stands: at the rear of a car whose front is at 0. */
+const SLED = -CAR.bodySize[0];
+
+/** Memory on the graphics card for all pictures of a scene, with their smaller copies. */
+function bytesOfTextures(scene: THREE.Scene): number {
+  const textures = new Set<THREE.Texture>();
+  scene.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of [object.material].flat()) {
+      for (const value of [...Object.values(material), ...Object.values(material.userData.textures ?? {})]) if (value instanceof THREE.Texture) textures.add(value);
+    }
+  });
+  const sources = new Map([...textures].map((texture) => [texture.source, texture]));
+  let bytes = 0;
+  for (const texture of sources.values()) {
+    const levels = (texture.mipmaps ?? []) as { data?: ArrayBufferView }[];
+    const image = texture.image as { width?: number; height?: number; data?: ArrayBufferView } | null;
+    if (levels.length > 0) bytes += levels.reduce((sum, { data }) => sum + (data?.byteLength ?? 0), 0);
+    else if (image?.data) bytes += image.data.byteLength;
+    else bytes += ((image?.width ?? 0) * (image?.height ?? 0) * 4 * 4) / 3;
+  }
+  return bytes;
 }
 
 const [POINT, OTHER, TURN] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Quaternion()];

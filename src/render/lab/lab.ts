@@ -1,0 +1,324 @@
+import * as THREE from "three";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { CAR } from "../../sim/car.ts";
+import { Download, readList, type LabList } from "./files.ts";
+import { LIGHT_BEHIND_PROPS, carMaterial, floorMaterial, glassMaterial, hallMaterial, type FloorTextures } from "./materials.ts";
+import { BigScreen } from "./screen.ts";
+import { carShadow } from "./shadow.ts";
+import { surroundings } from "./surroundings.ts";
+
+type Standard = THREE.MeshStandardMaterial;
+type Part = THREE.Mesh<THREE.BufferGeometry, Standard>;
+
+/** How bright the lamps are in the mirror image of the hall, compared with their covers in the picture. */
+const LAMPS = 1;
+/** In the order of `carIds`. */
+const WHEELS = ["wheel_front_left", "wheel_front_right", "wheel_rear_left", "wheel_rear_right"] as const;
+const FIRST = ["lab_core", "car", "launcher"] as const;
+const LATER = "lab_props";
+
+/** How far the model is from the physics, in metres. */
+export interface Measured {
+  readonly what: string;
+  readonly model: number;
+  readonly physics: number;
+}
+
+export interface Progress {
+  /** Bytes. */
+  readonly got: number;
+  readonly all: number;
+  /** All files are there, and the graphics card gets ready. */
+  readonly isLast: boolean;
+}
+
+/** The test hall of mission 2 with the car, made of the files in public/models. */
+export class Lab {
+  readonly group = new THREE.Group();
+  /** The body with the wheels after it, in the order of `carIds`. */
+  readonly car: readonly THREE.Object3D[];
+  /** Its front touches the rear of the car. */
+  readonly sled: THREE.Object3D;
+  readonly shadow = carShadow();
+  readonly goal: Standard;
+  readonly screen: BigScreen;
+  readonly surroundings: THREE.Texture;
+  readonly #renderer: THREE.WebGLRenderer;
+  readonly #parts: Parts;
+  #props: THREE.Object3D | undefined;
+
+  private constructor(renderer: THREE.WebGLRenderer, parts: Parts, files: Record<(typeof FIRST)[number], GLTF>) {
+    this.#renderer = renderer;
+    this.#parts = parts;
+    this.screen = parts.screen;
+    const { lab_core: hall, car, launcher } = files;
+    this.surroundings = surroundings(renderer, hall.scene, LAMPS);
+    const body = new THREE.Group();
+    body.add(...["car_body", "car_lens", "car_glass"].map((name) => found(car.scene, name)));
+    for (const part of body.children) part.position.set(0, 0, 0);
+    this.car = [body, ...WHEELS.map((name) => found(car.scene, name))];
+    this.sled = found(launcher.scene, "launcher_sled");
+    parts.dress(body, "body");
+    for (const part of [...this.car.slice(1), this.sled]) parts.dress(part);
+    for (const { scene } of [hall, launcher]) parts.dress(scene);
+    freeze(hall.scene);
+    launcher.scene.remove(this.sled);
+    freeze(launcher.scene);
+    this.group.add(hall.scene, launcher.scene, this.sled, this.shadow, ...this.car);
+    this.goal = (found(hall.scene, "goal_zone_fill") as Part).material;
+  }
+
+  /** Fetches what the first picture needs. The props come later, see `addProps`. */
+  static async load(renderer: THREE.WebGLRenderer, signal: AbortSignal, onProgress: (progress: Progress) => void): Promise<Lab> {
+    const list = await readList(signal);
+    const all = [...FIRST.map((name) => list.files[name]!), ...Object.values(list.shared).map(({ bytes }) => bytes), ...Object.values(list.light.files)].reduce((a, b) => a + b, 0);
+    let got = 0;
+    onProgress({ got, all, isLast: false });
+    const download = new Download(list, signal, (count) => {
+      got += count;
+      onProgress({ got, all, isLast: got >= all });
+    });
+    const parts = new Parts(renderer, list);
+    const files = FIRST.map((name) => download.get(`${name}.glb`, list.files[name]!));
+    const shared = Object.entries(list.shared).map(([name, { bytes }]) => download.get(`shared/${name}.ktx2`, bytes).then((file) => parts.addTexture(name, file)));
+    const lights = Object.entries(list.light.files).map(([name, bytes]) => download.get(`light/mission_2/${name}.exr`, bytes).then((file) => parts.addLight(name, file)));
+    await Promise.all([...files, ...shared, ...lights]);
+    // Only now, because all textures have to be there.
+    const [lab_core, car, launcher] = (await Promise.all(files.map(async (file) => parts.parse(await file)))) as [GLTF, GLTF, GLTF];
+    await parts.addFloor();
+    const lab = new Lab(renderer, parts, { lab_core, car, launcher });
+    signal.throwIfAborted();
+    return lab;
+  }
+
+  /** Hands everything to the graphics card, so that the first picture does not stop the page. */
+  async prepare(object: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): Promise<void> {
+    await this.#renderer.compileAsync(object, camera, scene);
+    const textures = new Set<THREE.Texture>();
+    object.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return;
+      for (const material of [part.material].flat()) for (const value of Object.values(material)) if (value instanceof THREE.Texture && !value.isRenderTargetTexture) textures.add(value);
+    });
+    for (const texture of this.#parts.floorTextures) textures.add(texture);
+    // As many as fit into a frame, so that the page still answers.
+    let start = performance.now();
+    for (const texture of textures) {
+      this.#renderer.initTexture(texture);
+      if (performance.now() - start < 8) continue;
+      await new Promise(requestAnimationFrame);
+      start = performance.now();
+    }
+  }
+
+  /** Fetches the props and gets them ready. `waiting` is set when they can be added. */
+  async loadProps(camera: THREE.Camera, scene: THREE.Scene, signal: AbortSignal): Promise<void> {
+    const { list } = this.#parts;
+    const file = await new Download(list, signal, () => {}).get(`${LATER}.glb`, list.files[LATER]!);
+    const { scene: props } = await this.#parts.parse(file);
+    this.#parts.dress(props);
+    freeze(props);
+    await this.prepare(props, camera, scene);
+    this.#props = props;
+  }
+
+  /** The props are loaded, but not in the picture yet. */
+  get hasNews(): boolean {
+    return this.#props !== undefined;
+  }
+
+  addProps(): void {
+    if (this.#props) this.group.add(this.#props);
+    this.#props = undefined;
+    LIGHT_BEHIND_PROPS.value = 0;
+  }
+
+  /**
+   * Compares the real corners of the models with the physics. Everything is seen with the car at its start.
+   * `lines` are the limits of the mission.
+   */
+  measure(bodyAt: THREE.Vector3Like, lines: readonly [number, number]): Measured[] {
+    const [body, ...wheels] = this.car as [THREE.Object3D, ...THREE.Object3D[]];
+    const own = (object: THREE.Object3D) => boxOf(object, object);
+    const world = (name: string) => boxOf(found(this.group, name), this.group);
+    const [length] = CAR.bodySize;
+    const rows: Measured[] = [
+      { what: "car nose, x", model: bodyAt.x + own(body).max.x, physics: bodyAt.x + length / 2 },
+      { what: "car rear, x", model: bodyAt.x + own(body).min.x, physics: bodyAt.x - length / 2 },
+      { what: "sled, front of its pad, x", model: -length + own(this.sled).max.x, physics: bodyAt.x - length / 2 },
+      { what: "floor, height", model: world("floor").max.y, physics: 0 },
+    ];
+    WHEELS.forEach((name, i) => {
+      const { min, max } = own(wheels[i]!);
+      const label = name.replace("wheel_", "").replace("_", " ");
+      // Seen from the axle, which the game puts at the middle of the ball that collides.
+      rows.push(
+        { what: `${label} wheel, lowest point`, model: bodyAt.y + CAR.wheelRadius - CAR.rideHeight + min.y, physics: 0 },
+        { what: `${label} wheel, axle, x`, model: (min.x + max.x) / 2, physics: 0 },
+      );
+    });
+    const [a, b] = [world("goal_zone_line_a"), world("goal_zone_line_b")];
+    rows.push(
+      { what: "first line of the zone, x", model: (a.min.x + a.max.x) / 2, physics: lines[0] },
+      { what: "second line of the zone, x", model: (b.min.x + b.max.x) / 2, physics: lines[1] },
+    );
+    return rows;
+  }
+}
+
+/** Reads the files and gives every surface its material. */
+class Parts {
+  readonly list: LabList;
+  readonly screen = new BigScreen();
+  readonly #loader: GLTFLoader;
+  readonly #textures: SharedTextures;
+  readonly #lights = new Map<string, THREE.Texture>();
+  readonly #dressed = new Map<string, Standard>();
+  #floor: FloorTextures | undefined;
+
+  constructor(renderer: THREE.WebGLRenderer, list: LabList) {
+    this.list = list;
+    this.#textures = new SharedTextures().detectSupport(renderer) as SharedTextures;
+    this.#loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(this.#textures);
+  }
+
+  get floorTextures(): THREE.Texture[] {
+    return Object.values(this.#floor ?? {});
+  }
+
+  addTexture(name: string, file: ArrayBuffer): void {
+    this.#textures.files.set(name, file);
+  }
+
+  async addLight(name: string, file: ArrayBuffer): Promise<void> {
+    const { data, width, height, format, type } = await unpack(file);
+    const texture = new THREE.DataTexture(data, width, height, format, type);
+    texture.magFilter = texture.minFilter = THREE.LinearFilter;
+    texture.colorSpace = THREE.LinearSRGBColorSpace;
+    texture.channel = 1;
+    texture.needsUpdate = true;
+    this.#lights.set(name, texture);
+  }
+
+  async addFloor(): Promise<void> {
+    const names = ["a_color", "a_orm", "a_normal", "b_color", "b_orm", "b_normal", "hall", "slab", "lane"] as const;
+    const textures = await Promise.all(names.map((name) => this.#textures.get(`floor_${name}`)));
+    names.forEach((name, i) => {
+      const texture = textures[i]!;
+      texture.wrapS = texture.wrapT = name === "hall" || name === "lane" ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+      texture.anisotropy = 8;
+    });
+    this.#floor = Object.fromEntries(names.map((name, i) => [name, textures[i]!])) as unknown as FloorTextures;
+  }
+
+  parse(file: ArrayBuffer): Promise<GLTF> {
+    return this.#loader.parseAsync(file, "");
+  }
+
+  /** Every mesh gets the material for its place. The same material can lie in two light maps. */
+  dress(object: THREE.Object3D, place?: "body"): void {
+    object.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return;
+      const mesh = part as Part;
+      const { material } = mesh;
+      const light = lightOf(mesh);
+      const key = `${material.uuid} ${light ?? place ?? "wheel"}`;
+      let dressed = this.#dressed.get(key);
+      if (!dressed) this.#dressed.set(key, (dressed = this.#make(material, light, place)));
+      mesh.material = dressed;
+      if (!dressed.transparent) return;
+      // Layers of paint and dirt on the floor, from the lowest to the highest. Glass comes after them.
+      const { max } = boxOf(mesh, mesh);
+      mesh.renderOrder = light === "floor" ? 1 + 1000 * max.y : dressed.name.includes("glass") ? 8 : dressed.name === "car_lens" ? 7 : 0;
+    });
+  }
+
+  #make(material: Standard, light: string | undefined, place: "body" | undefined): Standard {
+    for (const picture of [material.map, material.normalMap, material.roughnessMap, material.emissiveMap]) if (picture) picture.anisotropy = 4;
+    if (material.transparent) material.depthWrite = false;
+    const { intensity } = this.list.light;
+    let made: Standard;
+    if (material.name.endsWith("_glass")) made = glassMaterial(material, material.name === "car_glass" ? 0.88 : 0.85);
+    else if (light) {
+      const map = this.#lights.get(light);
+      if (!map) throw new Error(`There is no light map "${light}"`);
+      made = material.name === "floor_concrete" ? floorMaterial(material, map, intensity, this.#floor!) : hallMaterial(material, map, intensity, light !== "props");
+    } else made = carMaterial(material, place === "body");
+    const screen = material.userData.screen as number | undefined;
+    if (screen) {
+      made.emissive.set(0xffffff);
+      made.emissiveIntensity = screen;
+      made.emissiveMap = this.screen.texture;
+    }
+    return made;
+  }
+}
+
+type LightMap = Pick<THREE.DataTexture["image"], "width" | "height"> & { data: Uint16Array<ArrayBuffer>; format: THREE.PixelFormat; type: THREE.TextureDataType };
+
+function unpack(file: ArrayBuffer): Promise<LightMap> {
+  const worker = new Worker(new URL("./light.worker.ts", import.meta.url), { type: "module" });
+  return new Promise<LightMap>((resolve, reject) => {
+    worker.addEventListener("message", ({ data }: MessageEvent<LightMap>) => resolve(data));
+    worker.addEventListener("error", (event) => reject(new Error(`A light map is broken: ${event.message}`)));
+    worker.postMessage(file, [file]);
+  }).finally(() => worker.terminate());
+}
+
+/** Textures that several files use are read once, and are only once on the graphics card. */
+class SharedTextures extends KTX2Loader {
+  readonly files = new Map<string, ArrayBuffer>();
+  readonly #made = new Map<string, Promise<THREE.CompressedTexture>>();
+
+  get(name: string): Promise<THREE.CompressedTexture> {
+    let texture = this.#made.get(name);
+    if (!texture) {
+      const file = this.files.get(name);
+      texture = file ? new Promise((resolve, reject) => void this.parse(file, resolve, reject)) : Promise.reject(new Error(`There is no texture "${name}"`));
+      this.#made.set(name, texture);
+      this.files.delete(name);
+    }
+    return texture;
+  }
+
+  override load(url: string, onLoad: (texture: THREE.CompressedTexture) => void, onProgress?: (event: ProgressEvent) => void, onError?: (error: unknown) => void): void {
+    const name = /shared\/(\w+)\.ktx2$/.exec(url)?.[1];
+    if (name) this.get(name).then(onLoad, onError);
+    else super.load(url, onLoad, onProgress, onError);
+  }
+}
+
+/** The name of the light map of a mesh. The files write it at the node, which can have several meshes. */
+function lightOf(mesh: THREE.Object3D): string | undefined {
+  for (let object: THREE.Object3D | null = mesh; object; object = object.parent) if (object.userData.light) return object.userData.light as string;
+  return undefined;
+}
+
+function found(object: THREE.Object3D, name: string): THREE.Object3D {
+  const part = object.getObjectByName(name);
+  if (!part) throw new Error(`The files have no "${name}"`);
+  return part;
+}
+
+/** The hall never moves, so nobody has to calculate its places again. */
+function freeze(object: THREE.Object3D): void {
+  object.updateMatrixWorld(true);
+  object.traverse((part) => (part.matrixAutoUpdate = part.matrixWorldAutoUpdate = false));
+}
+
+/** The box around all corners, seen from another object. */
+function boxOf(object: THREE.Object3D, from: THREE.Object3D): THREE.Box3 {
+  object.updateWorldMatrix(true, true);
+  from.updateWorldMatrix(true, false);
+  const toFrom = from.matrixWorld.clone().invert();
+  const box = new THREE.Box3();
+  const point = new THREE.Vector3();
+  object.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    const places = part.geometry.getAttribute("position");
+    const matrix = toFrom.clone().multiply(part.matrixWorld);
+    for (let i = 0; i < places.count; i++) box.expandByPoint(point.fromBufferAttribute(places, i).applyMatrix4(matrix));
+  });
+  return box;
+}

@@ -15,11 +15,17 @@
       </header>
       <div id="result" role="status"></div>
       <div id="stage"></div>
+      <div id="loading" hidden>
+        <p id="loaded"></p>
+        <progress id="bar" aria-label="Loading the test hall"></progress>
+        <button id="simple" type="button">Play in the simple view</button>
+      </div>
       <section id="panel" aria-label="Controls">
         <div id="sliders"></div>
         <div id="data"></div>
         <div id="hint" role="status" hidden></div>
         <p id="chance"></p>
+        <p id="note" role="status" hidden>The test hall could not be loaded. You play in the simple view.</p>
         <div id="buttons">
           <button id="go" type="button" disabled>Go</button>
           <button id="ask" type="button">Hint</button>

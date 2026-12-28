@@ -1,6 +1,9 @@
 import { PARAMS, PARAM_NAMES } from "../sim/params.ts";
+import type { ScreenRow } from "../render/lab/screen.ts";
 import type { GameMission } from "../sim/mission.ts";
-import { targetRange } from "../sim/target.ts";
+import type { Settings } from "../sim/params.ts";
+import type { Runner } from "../sim/runner.ts";
+import { outcomeOf, targetRange } from "../sim/target.ts";
 import { LABELS, element, titled, valueText } from "./sliders.ts";
 
 /** At most three decimals, and none that are only zeros. */
@@ -23,6 +26,19 @@ export function dataList(mission: GameMission): HTMLElement[] {
   target.className = "target";
   list.append(target);
   return [element("h2", "", "What you know"), list, element("p", "", mission.note)];
+}
+
+/** The same values on the big screen of the lab. After the run its result takes the place of the target. */
+export function screenRows(mission: GameMission, settings: Settings, runner: Runner): ScreenRow[] {
+  const rows: ScreenRow[] = mission.data.map((datum) =>
+    "slider" in datum
+      ? { name: LABELS[datum.slider].name, value: valueText(datum.slider, settings[datum.slider]) }
+      : { name: datum.label.split(" ")[0]!, value: `${plain(datum.value)} ${datum.unit}` },
+  );
+  const { state } = runner;
+  if (state === "passed" || state === "failed") rows.push({ name: mission.target.result, value: outcomeOf(mission, runner)[0], tone: state });
+  else rows.push({ name: mission.target.check === "restsInZone" ? "Stop at" : mission.target.label, value: targetText(mission), tone: "goal" });
+  return rows;
 }
 
 /** What the player cannot change here. Values that are in the data already are left out. */

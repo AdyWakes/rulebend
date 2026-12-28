@@ -1,6 +1,6 @@
 # Day log, 25 to 28 December 2026
 
-Seven parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18. Doubts are under each part.
+Eight parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18, prompt G19. Doubts are under each part.
 
 ## 1. The open hint
 
@@ -409,3 +409,74 @@ installed and not in Git. WebP was not needed.
 - The relief of the floor is nearly invisible (strength 0.04). If memory gets short, its two maps can go.
 - A part of the brake calipers sits in the car body, not in the wheels. That is right, because calipers do not turn.
 - The car has no light map, so it needs its own light in the browser (G19 simple, G20 exact).
+
+## 8. Prompt G19: the test hall in mission 2
+
+**Result:** mission 2 is played in the test hall now. It reaches 60 pictures per second on both graphics chips of the laptop, so it is **the normal view**. `?lab=0` in the address shows the grey version, `?lab=1` forces the hall.
+G18 was checked first: pushed, GitHub checks green on `main` and on the branch, files equal to the originals, first load under 25 MB (measured now: 23.29 MB).
+
+**Does the picture fit the physics?** (key P in the game, and `tests/unit/lab.test.ts`)
+
+| Part | Model | Physics | Difference |
+|---|---|---|---|
+| Front of the car, x | 0.0072 m | 0 m | **+7.2 mm** (the bumper reaches a little past the box that collides) |
+| Rear of the car, x | -4.0000 m | -4 m | 0.0 mm |
+| Front of the sled, x | -4.0000 m | -4 m | 0.0 mm |
+| Floor, height | 0.0000 m | 0 m | 0.0 mm |
+| Four wheels, lowest point | 0.0000 m | 0 m | -0.01 mm |
+| Four wheels, axle | in the middle | in the middle | 0.0 mm |
+| First line of the zone, x | 10.0000 m | 10 m | 0.0 mm |
+| Second line of the zone, x | 12.0000 m | 12 m | 0.0 mm |
+
+**Frame rate** (`npm run measure`, whole runs: launch, sliding, result; 1920 x 1080)
+
+| Graphics chip and size | Pictures per second | Average | Worst | Late (over 20 ms) | Reset | Draw calls | Triangles | Textures | Playable after |
+|---|---|---|---|---|---|---|---|---|---|
+| **GTX 1650**, 1920 x 1080 | **60.0** | 16.67 ms | 16.8 ms | 0 of 642 | 2.1 ms | 93 | 417,949 | 197 MB | 4.4 s |
+| GTX 1650, phone size, 780 x 1688 pixels | 60.0 | 16.67 ms | 16.8 ms | 0 of 428 | 2.3 ms | 91 | 417,891 | 197 MB | 4.5 s |
+| GTX 1650, without the 60 Hz limit | 136 | 7.33 ms | 32 ms | does not apply | 2.6 ms | 93 | 417,949 | 197 MB | 4.2 s |
+| **Radeon in the processor**, 1920 x 1080 | **60.0** | 16.67 ms | 16.8 ms | 0 of 642 | 2.9 ms | 93 | 417,949 | 197 MB | 4.0 s |
+| Radeon, phone size | 60.0 | 16.67 ms | 16.8 ms | 0 of 428 | 2.3 ms | 91 | 417,891 | 197 MB | 4.0 s |
+| Radeon, without the limit | 122 | 8.17 ms | 465 ms | does not apply | 3.1 ms | 93 | 417,949 | 197 MB | 4.0 s |
+
+- The rows without the limit only show how much time is left. Pictures pile up there and then come in bursts, so their worst value says nothing about play.
+- First load: **23.29 MB** together (limit 25): 17.7 MB until the game starts, 3.4 MB for the small things, the rest is the game itself. The files came from this computer, so the seconds are without a real line.
+
+- One picture costs 2.3 ms on the GTX 1650 and 11 ms on the Radeon. The most expensive parts are the floor (0.7 ms) and the walls (0.6 ms). Nothing costs over 2 ms on the GTX 1650, so nothing had to go.
+- The laptop has two graphics chips. **Chrome takes the weaker Radeon by itself**, also when the page asks for the strong one. So both were measured.
+
+**How it works**
+- Loading: goal, values and controls are readable at once, with a bar in real MB and a button "Play in the simple view". Hall, car and launcher come first (17.7 MB), then the game starts. The small things (3.4 MB) follow and fade in, never during a run.
+- If any file is missing, broken or does not arrive for 20 seconds, the grey version comes with a short note. Tested with three kinds of faults. If only the small things are lost, the hall stays.
+- Launch: the sled takes the car back 0.9 m, pushes it up to 12 m/s and stops at the launch point. This is only a picture, 0.43 s long. The physics begins when the car is exactly at its start. Reset works at any moment. Who has "reduce motion" switched on sees no launch.
+- The big screen is drawn from the mission file and the sliders. After a run its last line shows the real result, green or red.
+- Light: hall from the baked maps with scale 1, car from simple surroundings with the real lamps, and a painted soft shadow.
+- Without a graphics card (also in the GitHub checks) and with "save data" switched on, the grey version comes by itself.
+
+**Rounds** (`g19_round1.jpg`, `g19_round2.jpg`, `g19_round3.jpg`, target above)
+
+| Round | Biggest difference | Repair |
+|---|---|---|
+| 1 | The hall was yellow | The light in the maps is warm on purpose, and the camera in Blender takes 5050 K for white. The browser does the same now |
+| 2 | The car was too dark, its windows were milky, the strips on its doors and the bowls of its headlights were missing | More light for the car, reflections on glass are added after the film, and the car is drawn from both sides (see below) |
+| 3 | The floor does not mirror the hall, and the bright streaks of the lamps on the car are missing | Not repaired: that is G21 and G22 |
+
+**Found on the way**
+- **The strips on the doors, the bowls of the headlights and other small parts of the car (up to 62, judged by their volume) and 2 of the sled are inside out in the original Blender files.** Blender shows both sides, so neither the originals nor the comparison of G18 could show it. The files are not changed: the browser draws both sides too.
+- One picture in the first run took 67 ms, just when the sled let go. Two causes: the graphics program of the path line, and the physics engine, whose code is translated when it runs for the first time. Both happen while loading now.
+- Unpacking the light maps stopped the page for 1.2 s. Workers do that now. Until the first picture it takes about 5 s on this computer instead of 7.
+- Behind things that were not loaded yet, the walls had black holes. These places get normal light until the small things are there.
+
+**Checks**
+- `src/sim` and `src/missions` are unchanged (`git diff` is empty). `npm run solve` gives the same winning ranges as before: 5.6 to 7.4, 0.62 to 0.73, 0.8 to 0.87.
+- Types ok, 444 of 444 unit tests, 31 of 31 browser tests, 3 of 3 missions, build ok.
+- In the first full run 12 browser tests failed: they gave the page 5 seconds, and eight of them loaded the hall at once. Tests of rules, words and camera now use the grey view, as they always did, and `tests/e2e/lab.spec.ts` plays the hall by itself. No expected result was changed.
+- Missions 1 and 3 are grey as before and load none of the new files. A test watches that.
+
+**Doubts**
+- **Hidden by the panel:** if the car slides far past the zone on a window of 1280 x 720, it stops behind the panel. The grey version has the same fault. The camera was not part of this prompt.
+- **The browser tests of the hall do not run on GitHub,** because there is no graphics card. There, only the fall back to the grey version, the sizes of the files and the fit are tested. Before every push, `npm run test:e2e` has to run on the laptop.
+- **Real phones** were not tested, only their size. 197 MB of textures can be too much for an old one. That is G29.
+- The brightness of the car is set by eye (`CAR_LIGHT`). Door 121 / 60 / 40 against 131 / 62 / 37 in the target, bonnet 173 / 110 / 92 against 198 / 117 / 92. G20 does it exactly.
+- The air duct is much darker than in the target (88 against 157), because it mirrors only simple boxes. That is G22.
+- On a slow line of 10 Mbit/s the first part takes about 15 s. The button for the simple view is there for that.

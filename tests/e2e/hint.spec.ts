@@ -70,7 +70,7 @@ for (const [width, height] of sizes) {
   test(`${width}x${height}: an open hint covers neither the marks nor the zone, and Go closes it`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await catchCamera(page);
-    await page.goto("./#on-the-line");
+    await page.goto("./?lab=0#on-the-line"); // the test hall has the same camera
     const go = page.locator("#go");
     const ask = page.locator("#ask");
     const hint = page.locator("#hint");

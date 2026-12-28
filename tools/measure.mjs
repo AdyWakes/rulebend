@@ -1,0 +1,95 @@
+/*
+ * Measures mission 2 in the lab on the graphics card of this computer: npm run measure
+ * A laptop can have two cards. Chrome takes the one that saves power: npm run measure saving
+ * Needs `npm run build` first. Takes about a minute. Every row is a whole run: launch, sliding, result.
+ */
+import { spawn } from "node:child_process";
+import { chromium } from "@playwright/test";
+
+const PORT = 4174;
+const isSaving = process.argv.includes("saving");
+const address = `http://localhost:${PORT}/rulebend/?lab=1#on-the-line`;
+const laptop = { size: "laptop", width: 1536, height: 864, scale: 1.25 }; // 1920 x 1080 with Windows at 125 %
+const phone = { size: "phone size", width: 390, height: 844, scale: 2 };
+const CARD = ["--enable-gpu", "--use-angle=default", ...(isSaving ? [] : ["--force_high_performance_gpu"])];
+const FREE = [...CARD, "--disable-gpu-vsync", "--disable-frame-rate-limit"];
+/** Without the limit of the screen one sees how much time is left. */
+const plans = [
+  { ...laptop, limit: "60 Hz", args: CARD, runs: 3 },
+  { ...laptop, limit: "none", args: FREE, runs: 2 },
+  { ...phone, limit: "60 Hz", args: CARD, runs: 2 },
+];
+
+const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", `${PORT}`, "--strictPort"], { stdio: "ignore" });
+for (let i = 0; i < 100; i++) {
+  if (await fetch(address).then(({ ok }) => ok, () => false)) break;
+  await new Promise((done) => setTimeout(done, 100));
+}
+
+async function open(browser, { width, height, scale }) {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
+  const network = await page.context().newCDPSession(page);
+  await network.send("Network.enable");
+  let bytes = 0;
+  network.on("Network.loadingFinished", ({ encodedDataLength }) => (bytes += encodedDataLength));
+  const start = performance.now();
+  await page.goto(address);
+  await page.waitForFunction(() => document.querySelector("#go:enabled") && ["lab", "grey"].includes(document.getElementById("app").dataset.view), null, { timeout: 60_000 });
+  const ready = performance.now() - start;
+  await page.waitForTimeout(3000); // the small things come in
+  return { page, ready, bytes: () => bytes };
+}
+
+/** Milliseconds between the pictures of one run. */
+async function frames(page) {
+  const list = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const app = document.getElementById("app");
+        const list = [];
+        let last = 0;
+        const step = (now) => {
+          if (last) list.push(now - last);
+          last = now;
+          if (app.dataset.state === "ready" || app.dataset.state === "running") requestAnimationFrame(step);
+          else done(list);
+        };
+        document.getElementById("go").click();
+        requestAnimationFrame(step);
+      }),
+  );
+  await page.waitForTimeout(400);
+  const reset = await page.evaluate(() => {
+    const start = performance.now();
+    document.getElementById("go").click();
+    return performance.now() - start;
+  });
+  await page.waitForTimeout(200);
+  const sorted = list.toSorted((a, b) => a - b);
+  return { count: list.length, average: list.reduce((a, b) => a + b, 0) / list.length, late: sorted[Math.floor(sorted.length * 0.99)], worst: sorted.at(-1), worstAt: list.indexOf(sorted.at(-1)), slow: list.filter((ms) => ms > 20).length, reset };
+}
+
+try {
+  for (const plan of plans) {
+    const browser = await chromium.launch({ args: plan.args });
+    try {
+      const { page, ready, bytes } = await open(browser, plan);
+      const runs = [];
+      while (runs.length < plan.runs) runs.push(await frames(page));
+      const line = page.waitForEvent("console", (message) => message.type() === "info");
+      await page.keyboard.press("p");
+      const { picture } = JSON.parse((await line).text());
+      const mean = (key) => runs.reduce((sum, run) => sum + run[key], 0) / runs.length;
+      const row = {
+        size: plan.size, limit: plan.limit, pixels: picture.pixels, "average ms": +mean("average").toFixed(2), "fps": +(1000 / mean("average")).toFixed(1), "99% under ms": +Math.max(...runs.map((run) => run.late)).toFixed(1), "worst ms": +Math.max(...runs.map((run) => run.worst)).toFixed(1),
+        "over 20 ms": `${runs.reduce((sum, run) => sum + run.slow, 0)} of ${runs.reduce((sum, run) => sum + run.count, 0)}`, "worst picture of each run": runs.map((run) => `${run.worst.toFixed(0)} ms at ${run.worstAt}`).join(", "), "reset ms": +Math.max(...runs.map((run) => run.reset)).toFixed(1),
+        "draw calls": picture.drawCalls, triangles: picture.triangles, "texture MB": picture.textureMegabytes, "download MB": +(bytes() / 1e6).toFixed(2), "ready s": +(ready / 1000).toFixed(1), card: picture.card,
+      };
+      console.log(Object.entries(row).map(([name, value]) => `${name}: ${value}`).join(" | "));
+    } finally {
+      await browser.close();
+    }
+  }
+} finally {
+  server.kill();
+}
