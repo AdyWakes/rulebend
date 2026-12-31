@@ -117,7 +117,9 @@ TEXTURES
 - Only CC0 or clearly licensed. Record name, URL and licence in CREDITS.md.
 
 BUDGET FOR MISSION 2
-- On screen: under 450k triangles, under 180 draw calls.
+- On screen: under 450k triangles on Low, under 600k on Medium and High, where the floor draws the hall a second time (G21).
+  Under 180 draw calls on all levels.
+- The model files together stay under 450k triangles. `npm run art` checks this.
 - First load under 25 MB. Texture memory under 500 MB on a laptop.
 - 60 fps at 1080p on a GTX 1650, 30 fps on a mid-range phone.
 

@@ -298,7 +298,7 @@ If one fails, fix the step size or setup. Do not loosen the test.
 |---|---|---|
 | Target | 60 fps at 1080p on a GTX 1650 | 30 fps |
 | First load | under 25 MB | under 12 MB |
-| Triangles on screen | under 500k | under 150k |
+| Triangles on screen | under 600k on Medium and High, under 450k on Low | under 150k |
 | Draw calls | under 300 | under 120 |
 | Shadows | 2048 | 1024 |
 
