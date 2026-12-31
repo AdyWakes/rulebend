@@ -8,7 +8,8 @@ import { makeCarShadow, measureLight, moveCarShadow } from "./carLight.ts";
 import { Download, readList, type LabList } from "./files.ts";
 import { lampBars, lampsOf } from "./lamps.ts";
 import { LIGHT_BEHIND_PROPS, carMaterial, floorMaterial, glassMaterial, hallMaterial, paintMaterial, setRich, type FloorPiece, type FloorTextures } from "./materials.ts";
-import { plainCopy } from "./plain.ts";
+import { FloorMirror, MIRROR, type MirrorSize } from "./mirror.ts";
+import { PlainHall } from "./plain.ts";
 import { BigScreen } from "./screen.ts";
 import { carShadow } from "./shadow.ts";
 import { surroundings } from "./surroundings.ts";
@@ -20,8 +21,8 @@ type Part = THREE.Mesh<THREE.BufferGeometry, Standard>;
 const LAMPS = 1;
 /** The narrow lights beside each lamp, wide enough to be seen in small pictures of the surroundings. Metres. */
 const BARS = { inLight: 1, inMirror: 0.21 } as const;
-/** What gives the car its light. The rest is too small or too far away for that. */
-const LARGE = /^(floor|core_walls|goal_zone_fill|screen_face)/;
+/** The mirror image in the floor. Low has none. */
+const MIRRORS: Readonly<Record<Exclude<Level, "low">, MirrorSize>> = { medium: { share: 0.25, looks: 6 }, high: { share: 0.5, looks: 9 } };
 /** In the order of `carIds`. */
 const WHEELS = ["wheel_front_left", "wheel_front_right", "wheel_rear_left", "wheel_rear_right"] as const;
 const FIRST = ["lab_core", "car", "launcher"] as const;
@@ -58,7 +59,12 @@ export class Lab {
   readonly #renderer: THREE.WebGLRenderer;
   readonly #parts: Parts;
   #props: THREE.Object3D | undefined;
-  #isRich = false;
+  #level: Level = "low";
+  /** Only there from the first time that Medium or High is used. */
+  #plain: PlainHall | undefined;
+  readonly #mirror = new FloorMirror();
+  /** The graphics card has its programs. */
+  #isPrepared = false;
 
   private constructor(renderer: THREE.WebGLRenderer, parts: Parts, files: Record<(typeof FIRST)[number], GLTF>) {
     this.#renderer = renderer;
@@ -84,27 +90,43 @@ export class Lab {
   /** Medium and High have more light and shadow than Low. The first time this takes a moment, so never during a run. */
   set level(level: Level) {
     const isRich = level !== "low";
-    if (isRich === this.#isRich) return;
-    this.#isRich = isRich;
-    if (isRich && !this.#parts.mirrored) this.#measureHall();
+    const wasRich = this.#level !== "low";
+    this.#level = level;
+    if (isRich === wasRich) return;
+    if (isRich && !this.#plain) this.#copyHall();
     this.#parts.isRich = isRich;
     this.shadow.visible = !isRich;
   }
 
-  /** What the car gets of the hall: soft light from everywhere, reflections, and the lamps that it hides from the floor. */
-  #measureHall(): void {
-    const start = performance.now();
+  /** Call before every picture: what the floor mirrors now. */
+  drawMirror(camera: THREE.PerspectiveCamera): void {
+    if (this.#plain && this.#level !== "low") this.#mirror.draw(this.#renderer, camera, this.#plain, MIRRORS[this.#level]);
+  }
+
+  /** What the floor and the car get to see of the hall. */
+  #copyHall(): void {
     const lamps = lampsOf(this.group);
     const moving = new Set<THREE.Object3D>([...this.car, this.sled, this.shadow]);
-    const hall = plainCopy(this.group.children.filter((part) => !moving.has(part)), LARGE);
-    hall.add(lampBars(lamps, BARS.inLight, true));
-    measureLight(this.#renderer, hall);
+    const hall = new PlainHall();
+    hall.add(this.group.children.filter((part) => !moving.has(part)));
+    for (const part of [...this.car, this.sled]) hall.addMoving(part);
+    hall.addBars("wide bars", lampBars(lamps, BARS.inLight, true));
+    this.#plain = hall;
+    this.#parts.mirrored = surroundings(this.#renderer, this.group, LAMPS, lampBars(lamps, BARS.inMirror));
+    MIRROR.mirrorBend.value = this.#parts.relief!;
+    // While loading, the programs are made first, see `prepare`.
+    if (this.#isPrepared) this.#measureLight();
+  }
+
+  /** What the car gets of the hall: soft light from everywhere, and the lamps that it hides from the floor. */
+  #measureLight(): void {
+    const start = performance.now();
+    this.#plain!.show("floor", "walls", "roof", "wide bars");
+    measureLight(this.#renderer, this.#plain!.scene);
     performance.measure("light grid", { start });
     const next = performance.now();
-    makeCarShadow(this.#renderer, this.car, lamps);
+    makeCarShadow(this.#renderer, this.car, lampsOf(this.group));
     performance.measure("shadow of the car", { start: next });
-    this.#parts.mirrored = surroundings(this.#renderer, this.group, LAMPS, lampBars(lamps, BARS.inMirror));
-    performance.measure("light around the car", { start });
   }
 
   /** Where the car is, for its shadow. */
@@ -140,7 +162,14 @@ export class Lab {
 
   /** Hands everything to the graphics card, so that the first picture does not stop the page. */
   async prepare(object: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): Promise<void> {
-    await this.#renderer.compileAsync(object, camera, scene);
+    const begin = performance.now();
+    const isHall = object === this.group;
+    await Promise.all([this.#renderer.compileAsync(object, camera, scene), isHall && this.#plain ? this.#mirror.prepare(this.#renderer, camera, this.#plain) : undefined]);
+    performance.measure(isHall ? "programs of the hall" : "programs of the small things", { start: begin });
+    if (isHall) {
+      this.#isPrepared = true;
+      if (this.#plain) this.#measureLight();
+    }
     const textures = new Set<THREE.Texture>();
     object.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
@@ -179,7 +208,10 @@ export class Lab {
   }
 
   addProps(): void {
-    if (this.#props) this.group.add(this.#props);
+    if (this.#props) {
+      this.group.add(this.#props);
+      this.#plain?.add([this.#props]);
+    }
     this.#props = undefined;
     LIGHT_BEHIND_PROPS.value = 0;
   }
@@ -231,6 +263,8 @@ class Parts {
   mirrored: THREE.Texture | undefined;
   #isRich = false;
   #floor: FloorTextures | undefined;
+  /** The relief of the concrete, see `MIRROR`. */
+  relief: THREE.Texture | undefined;
 
   constructor(renderer: THREE.WebGLRenderer, list: LabList) {
     this.list = list;
@@ -283,6 +317,8 @@ class Parts {
       // thin joints between the slabs need it.
       texture.anisotropy = name === "slab" ? 8 : 2;
     });
+    this.relief = await this.#textures.get("floor_a_normal");
+    this.relief.wrapS = this.relief.wrapT = THREE.RepeatWrapping;
     this.#floor = Object.fromEntries(names.map((name, i) => [name, textures[i]!])) as unknown as FloorTextures;
   }
 

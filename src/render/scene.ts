@@ -50,6 +50,8 @@ export class Scene {
     // A laptop with two graphics cards should take the fast one.
     this.#renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.#renderer.shadowMap.enabled = true;
+    // One picture can take several drawings, see `#render`.
+    this.#renderer.info.autoReset = false;
   }
 
   /** Builds the objects of a mission in place of the last one. In the lab only if it is loaded. */
@@ -61,7 +63,7 @@ export class Scene {
     this.#renderer.toneMapping = lab ? LAB_FILM : THREE.NoToneMapping;
     if (lab && this.#screenText) lab.screen.show(this.#screenText);
     this.#aim();
-    if (lab) this.#stage.drawPathOnce(() => this.#renderer.render(this.#stage!.scene, this.#camera));
+    if (lab) this.#stage.drawPathOnce(() => this.#render());
   }
 
   /** Whether a mission has a lab at all. */
@@ -203,7 +205,13 @@ export class Scene {
     if (!this.#stage) return;
     if (this.#stage.isLab && this.#stage.isResting && this.#lab!.hasNews) this.#bringIn(this.#lab!);
     if (this.#stage.update(seconds, this.#calm.matches)) this.#aim();
-    this.#renderer.render(this.#stage.scene, this.#camera);
+    this.#render();
+  }
+
+  #render(): void {
+    this.#renderer.info.reset();
+    if (this.isLab) this.#lab!.drawMirror(this.#camera);
+    this.#renderer.render(this.#stage!.scene, this.#camera);
   }
 
   /** Whether the picture has a mark at the place that was judged. */
@@ -223,7 +231,7 @@ export class Scene {
 
   /** The last picture without the props lies on top of the first one with them, and fades out. */
   #bringIn(lab: Lab): void {
-    this.#renderer.render(this.#stage!.scene, this.#camera);
+    this.#render();
     if (!this.#calm.matches) {
       const last = document.createElement("canvas");
       [last.width, last.height, last.className] = [this.#canvas.width, this.#canvas.height, "last-picture"];

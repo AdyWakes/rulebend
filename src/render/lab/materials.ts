@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { AROUND, CAR_SHADOW, GRID, SHADOW } from "./carLight.ts";
+import { IN_FLOOR, MIRROR } from "./mirror.ts";
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 type Standard = THREE.MeshStandardMaterial;
@@ -18,7 +19,7 @@ export function setRich(material: THREE.Material, isRich: boolean): void {
 /** The place of a pixel in the hall. */
 const PLACE = "( cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz )";
 
-function put(source: string, at: string, code: string): string {
+export function put(source: string, at: string, code: string): string {
   if (!source.includes(at)) throw new Error(`Three.js has no "${at}" any more`);
   return source.replace(at, () => code);
 }
@@ -44,7 +45,6 @@ const BAKED = /* glsl */ `
   #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
     // Metal has only reflections. In the shade it still mirrors the lamps.
     float lit = mix( clamp( dot( baked, vec3( 0.3, 0.5, 0.2 ) ) / BRIGHT, 0.0, 1.0 ), 1.0, metalnessFactor );
-    lit *= left;
     #if defined( RICH ) && defined( IS_METAL )
       // The sheets of the roof hang above the lamps. By eye, beside the Blender picture.
       if ( IS_METAL == 1 ) lit *= 1.0 - 0.83 * smoothstep( 8.0, 8.8, PLACE.y );
@@ -52,7 +52,11 @@ const BAKED = /* glsl */ `
     // Light that a surface mirrors cannot come out of its colour too.
     vec3 mirrored = EnvironmentBRDF( geometryNormal, geometryViewDir, material.specularColor, material.specularF90, material.roughness );
     irradiance *= 1.0 - max( mirrored.r, max( mirrored.g, mirrored.b ) );
-    radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * lit;
+    #if defined( RICH ) && ! defined( IS_METAL )
+      radiance += inFloor( material.roughness );
+    #else
+      radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * lit;
+    #endif
   #endif
 `;
 
@@ -82,8 +86,8 @@ export function placeInLightMap(shader: Shader): void {
 function bake(shader: Shader, hasPropsBefore: boolean): void {
   placeInLightMap(shader);
   shader.uniforms.lightBehindProps = hasPropsBefore ? LIGHT_BEHIND_PROPS : { value: 0 };
-  Object.assign(shader.uniforms, CAR_SHADOW);
-  shader.fragmentShader = put(shader.fragmentShader, "#include <common>", `#include <common>\nuniform float lightBehindProps;\n#ifdef RICH\n${SHADOW}\n#endif`);
+  Object.assign(shader.uniforms, CAR_SHADOW, MIRROR);
+  shader.fragmentShader = put(shader.fragmentShader, "#include <common>", `#include <common>\nuniform float lightBehindProps;\n#ifdef RICH\n${SHADOW}\n${IN_FLOOR}\n#endif`);
   shader.fragmentShader = put(shader.fragmentShader, "#include <lights_fragment_begin>", NO_LAMPS);
   shader.fragmentShader = put(shader.fragmentShader, "#include <lights_fragment_maps>", BAKED.replace("BRIGHT", BRIGHT).replaceAll("PLACE", PLACE));
 }
@@ -141,7 +145,10 @@ export function floorMaterial(from: Standard, light: THREE.Texture, intensity: n
       shader.fragmentShader,
       "#include <roughnessmap_fragment>",
       `float roughnessFactor = clamp( mix( floorAt( floor_a_orm, uvA ).g, floorAt( floor_b_orm, uvB ).g, hall.r )
-        + ( hall.g - 0.5 ) * 0.36 + ( slab.g - 0.5 ) * 0.5 + ( lane.g - 0.5 ) * 0.6, 0.18, 0.45 );`,
+        + ( hall.g - 0.5 ) * 0.36 + ( slab.g - 0.5 ) * 0.5 + ( lane.g - 0.5 ) * 0.6, 0.18, 0.45 );
+      #ifdef RICH
+        bend = ( floorAt( mirrorBend, uvA ).xy * 2.0 - 1.0 ) * 0.03;
+      #endif`,
     );
   };
   material.userData.textures = textures;
