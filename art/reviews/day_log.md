@@ -1,6 +1,6 @@
 # Day log, 25 to 31 December 2026
 
-Nine parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18, prompt G19, picture levels. Doubts are under each part.
+Ten parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18, prompt G19, picture levels, prompt G20. Doubts are under each part.
 
 ## 1. The open hint
 
@@ -545,3 +545,55 @@ Repairs, all only in the hall:
 - **Medium and Low look the same until G20 to G22 add something.** Medium is only a step for now.
 - Measuring makes the start 0.8 to 2.4 s longer.
 - The choice is made once per visit. If the laptop gets slower later, only late pictures in a run can lower it, and only "Automatic" chosen again raises it.
+
+## 10. Prompt G20: match the light
+
+**Result:** door, bonnet and roof of the car are within **4%** of the target (limit 8%). Medium and High only. Low is the same picture as before (difference 0.000 on average, 1 of 255 at most).
+
+**Brightness against `target_game.png`** (`node tools/areas.mjs`, 1920 x 1080, High)
+
+| Area | Target | Before (Low) | After (High) | Difference | Red / green / blue, target | After |
+|---|---|---|---|---|---|---|
+| **Car door** | 91.6 | 91.6 | 93.9 | **+2.6%** | 167 / 75 / 39 | 163 / 78 / 48 |
+| **Car roof** | 125.4 | 120.4 | 129.9 | **+3.6%** | 187 / 111 / 89 | 185 / 117 / 94 |
+| **Car bonnet** | 136.3 | 118.5 | 135.6 | **-0.5%** (was -13.1%) | 198 / 122 / 100 | 199 / 121 / 92 |
+| Floor near | 119.4 | 124.7 | 124.7 | +4.4% | 118 / 120 / 120 | 125 / 125 / 126 |
+| Floor far | 124.6 | 127.4 | 128.0 | +2.7% | 125 / 125 / 124 | 130 / 127 / 127 |
+| Wall | 111.4 | 118.7 | 118.7 | +6.5% | 110 / 112 / 113 | 117 / 119 / 120 |
+| **Ceiling** | 26.5 | 44.2 | 32.4 | **+22%, not reached** (was +67%) | 25 / 27 / 28 | 31 / 33 / 34 |
+
+**What changed**
+- The car gets the light of the hall itself: measured once while loading at the 96 places that G17 exported. `CAR_LIGHT`, the factor by eye, is only left in Low.
+- Its shadow comes from all 70 real lamps. It is darkest below the sills, soft, and moves along.
+- The roof sheets mirrored the bright floor too strongly. That is weaker now.
+
+**Not as in the prompt:** it asked for one lamp that casts a shadow. A single lamp makes one clear shadow, like a second sun, and costs a second drawing of the car in every picture. The shadow here is worked out for 6 places of the car while loading and then only looked up.
+
+**Rounds** (`g20_target_before_after.jpg`: target, before, after, and after a won run)
+
+| Round | Biggest difference | Repair |
+|---|---|---|
+| 1 | The car was too pale: roof +13.6%, too much white in the orange | Its light alone fitted well. The simple surroundings mirror too much, so their reflections count half on the car |
+| 2 | No shadow below the car | The wheels had the wrong size in the shadow, light fell through the windows, and only near lamps counted |
+| 3 | The floor below the car was still grey, and the roof too bright | The shadow also takes the reflections of the floor away. The roof metal mirrors less |
+
+**Frame rate** (plugged in, in a real Chrome window)
+
+| Graphics chip and window | Other programs | Level | Pictures per second | Worst | Late |
+|---|---|---|---|---|---|
+| GTX 1650, 2560 x 1170 | 31% | High, its own choice | **59.4** | 33.4 ms | 8 of 636, all at the start of the first run |
+| GTX 1650, 1920 x 1080, 60 Hz | 13% | High | 59.7 | 33.4 ms | 2 of 426 |
+| Radeon, 2130 x 973 | 38% | Low, its own choice | **49.6** | 58.3 ms | 154 of 514 |
+| Radeon, the build of G19 for comparison, minutes later | 66% | (as Low) | **48.8** | 49.9 ms | 188 of 526 |
+| Radeon, forced | 50% | Medium | 50.3 | 82.8 ms | 153 of 548 |
+
+- **The Radeon did not hold 60 today, and the old build did not either.** Low is not slower than G19. In a quiet moment the build of G19 reached 60.3 with 0 of 647 late. Other programs (renders and videos) worked during the whole evening.
+- 94 draw calls, 417,937 triangles, 196.2 MB of textures, first load 23.02 MB.
+
+**Checks:** `src/sim` and `src/missions` unchanged, same winning ranges, types ok, 451 of 451 unit tests, 3 of 3 missions. Browser tests on the laptop: 38 of 39 in the full run. The one that failed had waited 30 seconds for the hall while the processor was full. Repeated alone it passed, and nothing in the test was changed.
+
+**Doubts**
+- The ceiling is still 22% too bright. Its reflections are made of simple boxes. G22 gives it the real hall.
+- "Reflections count half" is a number by eye. G22 replaces it.
+- Battery was not measured, because the laptop was plugged in.
+- Measuring the light makes loading longer: about 0.3 s when the computer is quiet, several seconds when it is full. G21 makes this shorter.

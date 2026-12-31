@@ -85,6 +85,12 @@ PICTURE LEVELS
 - The game draws 45 pictures per level behind the loading bar, from High down, and takes the first level that is fast enough.
   Late pictures in a run lower the level by one, but only on Reset, never during a run.
 - The player can choose, and that is saved in this browser. A level chosen by hand is never changed by the game.
+- Light of the car on Medium and High (G20): soft light from 12 x 4 x 2 places along the lane (carLight.ts, the places of lightmaps.json),
+  measured once while loading in a plain copy of the hall (plain.ts). The lamps are those of g16_light.py (lamps.ts).
+- The car's shadow is worked out once from all 70 real lamps, for 6 places of the car, and takes away baked light and reflections. So no
+  light may be added for a shadow. Low keeps the painted shadow and CAR_LIGHT.
+- What only Medium and High have is behind #ifdef RICH in the programs, see setRich. Low must stay the same picture as in G19.
+- `node tools/areas.mjs PICTURE.png` compares the brightness of nine areas with target_game.png.
 - ?quality=low, medium or high in the address forces a level and saves nothing. Low and Medium draw at most 1920 x 1080 pixels, High 2560 x 1440.
 - `node tools/picture.mjs` takes the same picture of mission 2 at any level and size.
 
