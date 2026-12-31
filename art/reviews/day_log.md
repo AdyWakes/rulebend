@@ -681,8 +681,13 @@ Car, wall and ceiling are as in G20.
 
 | Graphics chip and window | Other programs | Level | Pictures per second | Average | Worst | Late |
 |---|---|---|---|---|---|---|
-| GTX 1650, 2560 x 1170 | 55% | High | **1** | 1005.08 ms | 1016.5 ms | 144 of 144 |
+| GTX 1650, 2560 x 1170 | 4% | High | **59.6** | 16.79 ms | 41.7 ms | 6 of 639 |
+| GTX 1650, 2560 x 1170 | 6% | High | **60** | 16.65 ms | 17.7 ms | 0 of 643 |
 | Radeon, 2130 x 973 | 93% | Low, its own choice | **32.8** | 30.48 ms | 341.7 ms | 269 of 379 |
+| Radeon, 2130 x 973 | 7% | Medium, its own choice | **58.7** | 17.04 ms | 25.5 ms | 28 of 629 |
+
+- One more run on the GTX 1650 is left out: Chrome drew exactly one picture per second in it, as it does for a window that is covered. That says nothing about the game.
+- Work for one picture on the GTX 1650, High: G20 3.31 ms (other programs 31%), G21 4.54 ms (other programs 30%), G22 3.38 ms (other programs 4%). There are 16.7 ms for each at 60 per second.
 
 High: 123 draw calls, 562535 triangles, first load 23.02 MB.
 
