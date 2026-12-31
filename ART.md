@@ -92,6 +92,9 @@ PICTURE LEVELS
 - What only Medium and High have is behind #ifdef RICH in the programs, see setRich. Low must stay the same picture as in G19.
 - Mirror image in the floor on Medium and High (G21, mirror.ts): the plain hall upside down, a quarter (Medium) or half (High) as wide and high
   as the picture. inFloor() spreads it by roughness and height. No roof, wires or small things in it. The marks have to stay readable, so never sharper.
+- What the car, glass and metal of the hall mirror on Medium and High (G22, hallAround in surroundings.ts): the real hall without the car, 512 px, from the
+  middle of the lane at 0.8 m, moved to the right place by the box of the hall. The duct has its own, 256 px. Made while loading and when the small
+  things arrive, never in a run.
 - `node tools/areas.mjs PICTURE.png` compares the brightness of nine areas with target_game.png.
 - ?quality=low, medium or high in the address forces a level and saves nothing. Low and Medium draw at most 1920 x 1080 pixels, High 2560 x 1440.
 - `node tools/picture.mjs` takes the same picture of mission 2 at any level and size.

@@ -1,6 +1,6 @@
 # Day log, 25 to 31 December 2026
 
-Eleven parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18, prompt G19, picture levels, prompt G20, prompt G21. Doubts are under each part.
+Twelve parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18, prompt G19, picture levels, prompt G20, prompt G21, prompt G22. Doubts are under each part.
 
 ## 1. The open hint
 
@@ -643,3 +643,54 @@ Car, wall and ceiling are as in G20.
 - The red patch in front of the car is a little stronger than in the target.
 - The floor directly below the car is lighter than in the target.
 - Battery not measured: the laptop was plugged in.
+
+## 12. Prompt G22: reflections on the car, its glass and the duct
+
+**Result:** the lamps run as thin streaks along the shoulder of the car and move over it as it drives. The rear side window shows a lamp and still what is inside. The duct is bright metal with a dark top. Medium and High only, Low is unchanged (0.000 on average, 1 of 255 at most).
+
+`g22_target_before_after.jpg`: target, G21 and G22, each with car, windows and duct. Below: the car after a won run on High, and Medium. `g19_to_g22.jpg`: target, the hall before all of this (now Low), and High.
+
+| Area | Target | G22, High | Difference |
+|---|---|---|---|
+| **Car door** | 91.6 | 95.5 | **+4.3%** |
+| **Car roof** | 125.4 | 124.3 | **-0.9%** |
+| **Car bonnet** | 136.3 | 135.0 | **-1.0%** |
+| Floor near / far | 119.4 / 124.6 | 122.2 / 118.2 | +2.3% / -5.1% |
+| Wall | 111.4 | 118.7 | +6.5% |
+| **Ceiling** | 26.5 | 31.4 | **+18%, not reached** |
+
+| Duct, from top to bottom | | | | | | | | |
+|---|---|---|---|---|---|---|---|---|
+| Target | 26 | 39 | 100 | **164** | 120 | 87 | 69 | 74 |
+| Before | 99 | 87 | 86 | **89** | 92 | 88 | 91 | 92 |
+| After | 13 | 51 | 121 | **175** | 130 | 94 | 75 | 77 |
+
+**Rounds**
+
+| Round | Biggest difference | Repair |
+|---|---|---|
+| 1 | The bright band of the duct was at its top, with a dotted line in it | The duct hangs above the lamps, far from the car. It gets its own picture |
+| 2 | The lamp in the rear window was wide and faint, and the inside of the car too bright | Narrow lights below their covers, less light inside |
+| 3 | The lamp in the window was still blurred | Three.js blurs what curved glass mirrors. Switched off for glass |
+
+**Not as in the prompt**
+- Two pictures of the hall, not one: the second is only for the duct.
+- They are made once more when the small things of the hall arrive. That is between runs, never in one.
+
+**Frame rate** (plugged in, in a real Chrome window)
+
+| Graphics chip and window | Other programs | Level | Pictures per second | Average | Worst | Late |
+|---|---|---|---|---|---|---|
+| GTX 1650, 2560 x 1170 | 55% | High | **1** | 1005.08 ms | 1016.5 ms | 144 of 144 |
+| Radeon, 2130 x 973 | 93% | Low, its own choice | **32.8** | 30.48 ms | 341.7 ms | 269 of 379 |
+
+High: 123 draw calls, 562535 triangles, first load 23.02 MB.
+
+**Checks:** browser tests on the laptop **39 of 39**. 426 of 430 unit tests, the other 4 went over their time limit on the full processor. With 60 seconds each, for that run only, all 430 are right. 3 of 3 missions with the same winning ranges. `src/sim` and `src/missions` unchanged. The mission tester ran for G21 with the same physics (21 of 21), and GitHub runs it again.
+
+**Doubts**
+- **High has more triangles than the 450,000 of ART.md**, because the floor draws a second hall.
+- The lamp in the rear window is still fainter than in the target, and the wide soft highlight on the bonnet is missing.
+- The orange is a little paler than in the target: more blue in it (52 against 39 on the door).
+- By eye: everything but the lamps counts 40% in the clear coat, and the duct 78%.
+- The other programs were never quiet for long. Both chips should be measured once more on a quiet computer, and on battery.
