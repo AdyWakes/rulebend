@@ -71,7 +71,7 @@ export class FloorMirror {
 
   #with(renderer: THREE.WebGLRenderer, hall: PlainHall, work: () => void): void {
     const before = renderer.getRenderTarget();
-    hall.show("walls", "things", "covers", "moving");
+    hall.show("walls", "duct", "things", "covers", "moving");
     hall.follow();
     hall.scene.scale.y = -1;
     hall.scene.background = DARK;
@@ -83,7 +83,7 @@ export class FloorMirror {
 }
 
 /**
- * `inFloor( roughness )`: the light that the floor mirrors here. Rough concrete spreads it, and more so the higher the
+ * `inFloor( roughness, left )`: the light that the floor mirrors here, where the car leaves this share of the lamps. Rough concrete spreads it, and more so the higher the
  * mirrored thing stands: tyres stay clear, lamps become long soft streaks. Seen from the side the streaks are much
  * longer than wide. `bend` moves the image a little.
  */
@@ -93,7 +93,7 @@ export const IN_FLOOR = /* glsl */ `
   uniform float mirrorBelow;
   uniform sampler2D mirrorBend;
   vec2 bend = vec2( 0.0 );
-  vec3 inFloor( float roughness ) {
+  vec3 inFloor( float roughness, float left ) {
     vec2 at = gl_FragCoord.xy * mirrorView.xy + vec2( 0.0, mirrorBelow );
     float rows = float( textureSize( mirror, 0 ).y );
     float high = 10.0 * textureLod( mirror, at, 3.0 ).a;
@@ -113,6 +113,6 @@ export const IN_FLOOR = /* glsl */ `
     }
     // A small part of the light comes from everywhere above, so dark things are never quite black in the floor.
     vec3 haze = textureLod( mirror, at - vec2( 0.0, 0.2 ), log2( rows ) - 2.0 ).rgb;
-    return mix( sum.rgb / sum.a, haze, 0.35 );
+    return mix( sum.rgb / sum.a, haze * left, 0.35 );
   }
 `;

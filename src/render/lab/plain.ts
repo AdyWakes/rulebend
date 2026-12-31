@@ -11,7 +11,8 @@ const KINDS = {
   covers: /^lamp_cover_(?!off)/,
   walls: /^(core_walls\/(wall_panel|wall_panel_upper|kick_plate|paint_pale|paint_yellow)|screen_face\/.*|status_bar\/.*)$/,
   roof: /^(core_walls\/zinc|roof_truss\/.*)$/,
-  things: /^(core_props\/(duct_steel|screen_frame|paint_pale)|concrete_barrier\/.*|props_props\/paint_teal|launcher_static\/(machine_teal|machine_grey|rail_side|paint_yellow))$/,
+  duct: /^core_props\/duct_steel$/,
+  things: /^(core_props\/(screen_frame|paint_pale)|concrete_barrier\/.*|props_props\/paint_teal|launcher_static\/(machine_teal|machine_grey|rail_side|paint_yellow))$/,
   small: /^props_props\/props_atlas$/,
   moving: /\/(car_paint|car_bumper|car_tyre|machine_teal|hazard_stripes|push_pad)$/,
 } as const;
@@ -34,7 +35,7 @@ export class PlainHall {
     for (const object of objects) {
       object.updateWorldMatrix(true, true);
       object.traverse((part) => {
-        const copy = this.#copy(part, ["floor", "covers", "walls", "roof", "things", "small"]);
+        const copy = this.#copy(part, ["floor", "covers", "walls", "roof", "duct", "things", "small"]);
         if (copy) this.scene.add(place(copy, part.matrixWorld));
       });
     }

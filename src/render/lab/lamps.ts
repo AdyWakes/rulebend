@@ -13,6 +13,8 @@ export interface Lamp {
   readonly watts: number;
   /** Of the cover, shared between the two. */
   readonly coverWatts: number;
+  /** Height of the underside of its cover. */
+  readonly bottom: number;
   /** Linear, with an average of about 1. */
   readonly color: THREE.Color;
 }
@@ -31,7 +33,7 @@ const COVER_WATTS = 0.37;
 /** Reads the lamps that are on out of the hall. */
 export function lampsOf(hall: THREE.Object3D): Lamp[] {
   const lamps: Lamp[] = [];
-  const [matrix, middle] = [new THREE.Matrix4(), new THREE.Vector3()];
+  const [matrix, middle, box] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Box3()];
   hall.traverse((cover) => {
     const level = /^lamp_cover_(\w+)$/.exec(cover.name)?.[1];
     if (!level || level === "off" || !(cover instanceof THREE.InstancedMesh)) return;
@@ -42,8 +44,8 @@ export function lampsOf(hall: THREE.Object3D): Lamp[] {
     cover.geometry.computeBoundingBox();
     for (let i = 0; i < cover.count; i++) {
       cover.getMatrixAt(i, matrix);
-      cover.geometry.boundingBox!.getCenter(middle).applyMatrix4(matrix.premultiply(cover.matrixWorld));
-      lamps.push({ x: middle.x, z: middle.z, watts: watts - lessWatts, coverWatts: (emissiveIntensity * COVER_WATTS) / 2, color: emissive.clone().multiply(WARM) });
+      box.copy(cover.geometry.boundingBox!).applyMatrix4(matrix.premultiply(cover.matrixWorld)).getCenter(middle);
+      lamps.push({ x: middle.x, z: middle.z, bottom: box.min.y, watts: watts - lessWatts, coverWatts: (emissiveIntensity * COVER_WATTS) / 2, color: emissive.clone().multiply(WARM) });
     }
   });
   return lamps;
@@ -51,7 +53,8 @@ export function lampsOf(hall: THREE.Object3D): Lamp[] {
 
 /**
  * The narrow lights as shining bars, for pictures of the surroundings. A wider bar is less bright and gives the same
- * light. `hasCovers`: with the light of the covers too, where these are left out.
+ * light. `hasCovers`: with the light of the covers too, where these are left out. Otherwise the bars hang just below the
+ * covers, or these would hide them.
  */
 export function lampBars(lamps: readonly Lamp[], width = WIDTH, hasCovers = false): THREE.InstancedMesh {
   const bars = new THREE.InstancedMesh(new THREE.PlaneGeometry(LENGTH, width).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ toneMapped: false }), 2 * lamps.length);
@@ -59,7 +62,9 @@ export function lampBars(lamps: readonly Lamp[], width = WIDTH, hasCovers = fals
   lamps.forEach((lamp, i) => {
     [-1, 1].forEach((side, k) => {
       const aside = ASIDE + ((width - WIDTH) / 2) * Math.cos(TURN);
-      matrix.makeRotationX(-side * TURN).setPosition(lamp.x, HEIGHT - ((width - WIDTH) / 2) * Math.sin(TURN), lamp.z + side * aside);
+      const height = HEIGHT - ((width - WIDTH) / 2) * Math.sin(TURN);
+      const below = lamp.bottom - 0.005 - (width / 2) * Math.sin(TURN);
+      matrix.makeRotationX(-side * TURN).setPosition(lamp.x, hasCovers ? height : Math.min(height, below), lamp.z + side * aside);
       bars.setMatrixAt(2 * i + k, matrix);
       const brightness = (lamp.watts + (hasCovers ? lamp.coverWatts : 0)) / (Math.PI * LENGTH * width);
       bars.setColorAt(2 * i + k, color.copy(lamp.color).multiplyScalar(brightness));

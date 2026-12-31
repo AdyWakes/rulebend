@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { AROUND, CAR_SHADOW, GRID, SHADOW } from "./carLight.ts";
 import { IN_FLOOR, MIRROR } from "./mirror.ts";
+import { IN_BOX } from "./surroundings.ts";
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 type Standard = THREE.MeshStandardMaterial;
@@ -22,6 +23,14 @@ const PLACE = "( cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xy
 export function put(source: string, at: string, code: string): string {
   if (!source.includes(at)) throw new Error(`Three.js has no "${at}" any more`);
   return source.replace(at, () => code);
+}
+
+const INTO_HALL = "reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );";
+
+/** On Medium and High the mirror image of the hall is at its right place wherever the car is. The duct has its own. */
+function mirrorHall(shader: Shader): void {
+  const reading = put(THREE.ShaderChunk.envmap_physical_pars_fragment, INTO_HALL, `${INTO_HALL}\n#if defined( RICH ) && ! defined( IS_DUCT )\nreflectVec = inBox( ${PLACE}, reflectVec );\n#endif`);
+  shader.fragmentShader = put(shader.fragmentShader, "#include <envmap_physical_pars_fragment>", `#ifdef RICH\n${IN_BOX}\n#endif\n${reading}`);
 }
 
 /** The lights of the scene are only for the car and the sled: all other light is in the light maps. */
@@ -46,14 +55,17 @@ const BAKED = /* glsl */ `
     // Metal has only reflections. In the shade it still mirrors the lamps.
     float lit = mix( clamp( dot( baked, vec3( 0.3, 0.5, 0.2 ) ) / BRIGHT, 0.0, 1.0 ), 1.0, metalnessFactor );
     #if defined( RICH ) && defined( IS_METAL )
-      // The sheets of the roof hang above the lamps. By eye, beside the Blender picture.
-      if ( IS_METAL == 1 ) lit *= 1.0 - 0.83 * smoothstep( 8.0, 8.8, PLACE.y );
+      // The sheets of the roof hang above the lamps, and what they mirror is as dark as they are.
+      if ( IS_METAL == 1 ) lit *= 1.0 - 0.98 * smoothstep( 8.0, 8.8, PLACE.y );
+      #ifdef IS_DUCT
+        lit *= 0.78; // dust on the metal, by eye beside the Blender picture
+      #endif
     #endif
     // Light that a surface mirrors cannot come out of its colour too.
     vec3 mirrored = EnvironmentBRDF( geometryNormal, geometryViewDir, material.specularColor, material.specularF90, material.roughness );
     irradiance *= 1.0 - max( mirrored.r, max( mirrored.g, mirrored.b ) );
     #if defined( RICH ) && ! defined( IS_METAL )
-      radiance += inFloor( material.roughness );
+      radiance += inFloor( material.roughness, left );
     #else
       radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * lit;
     #endif
@@ -85,6 +97,7 @@ export function placeInLightMap(shader: Shader): void {
 
 function bake(shader: Shader, hasPropsBefore: boolean): void {
   placeInLightMap(shader);
+  mirrorHall(shader);
   shader.uniforms.lightBehindProps = hasPropsBefore ? LIGHT_BEHIND_PROPS : { value: 0 };
   Object.assign(shader.uniforms, CAR_SHADOW, MIRROR);
   shader.fragmentShader = put(shader.fragmentShader, "#include <common>", `#include <common>\nuniform float lightBehindProps;\n#ifdef RICH\n${SHADOW}\n${IN_FLOOR}\n#endif`);
@@ -99,6 +112,7 @@ export function hallMaterial(from: Standard, light: THREE.Texture, intensity: nu
   material.lightMapIntensity = intensity;
   material.onBeforeCompile = (shader) => bake(shader, hasPropsBefore);
   if (material.metalness > 0) (material.defines ??= {}).IS_METAL = material.name === "duct_steel" ? 0 : 1;
+  if (material.name === "duct_steel") material.defines!.IS_DUCT = "";
   material.customProgramCacheKey = () => "hall";
   return material;
 }
@@ -184,6 +198,9 @@ export function glassMaterial(from: Standard, through: number): Standard {
   const material = from.clone();
   Object.assign(material, { transparent: true, depthWrite: false, opacity: 1 - through, premultipliedAlpha: true, side: THREE.FrontSide });
   material.onBeforeCompile = (shader) => {
+    mirrorHall(shader);
+    // Three.js blurs what curved surfaces mirror, against flicker. On these small windows no lamp would be left of it.
+    shader.fragmentShader = put(shader.fragmentShader, "#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n#ifdef RICH\n material.roughness = roughnessFactor;\n#endif");
     // The reflection is there at full strength. Only the dirt film counts by how much of it there is.
     shader.fragmentShader = put(shader.fragmentShader, "#include <premultiplied_alpha_fragment>", "");
     shader.fragmentShader = put(
@@ -234,17 +251,26 @@ export function carMaterial(from: Standard, isBody: boolean): Standard {
     shader.fragmentShader = put(
       shader.fragmentShader,
       AFTER_LIGHT,
-      `float hidden = 0.6 * ( 1.0 - smoothstep( -0.62, -0.2, vOnCar.y ) );
-      ${isOutside ? "" : "hidden = max( hidden, 0.8 * smoothstep( 0.05, 0.25, 0.85 - abs( vOnCar.z ) ) * smoothstep( 0.05, 0.3, 2.0 - abs( vOnCar.x ) ) );\n      hidden = max( hidden, 0.85 * ( 1.0 - smoothstep( 0.36, 0.46, distance( vec2( abs( vOnCar.x ), vOnCar.y ), vec2( 1.25, -0.48 ) ) ) ) ); // the wheel arches"}
+      `// Behind its glass the car is dark. The simple light of Low is weaker there already.
+      #ifdef RICH
+        // Through the windscreen more of it falls on the dashboard.
+        #define INSIDE ( 0.92 - 0.35 * smoothstep( 0.3, 0.8, vOnCar.x ) )
+      #else
+        #define INSIDE 0.8
+      #endif
+      float hidden = 0.6 * ( 1.0 - smoothstep( -0.62, -0.2, vOnCar.y ) );
+      ${isOutside ? "" : "hidden = max( hidden, INSIDE * smoothstep( 0.05, 0.25, 0.85 - abs( vOnCar.z ) ) * smoothstep( 0.05, 0.3, 2.0 - abs( vOnCar.x ) ) );\n      hidden = max( hidden, 0.85 * ( 1.0 - smoothstep( 0.36, 0.46, distance( vec2( abs( vOnCar.x ), vOnCar.y ), vec2( 1.25, -0.48 ) ) ) ) ); // the wheel arches"}
       #ifndef RICH
         iblIrradiance *= ${CAR_LIGHT};
       #endif
       iblIrradiance *= 1.0 - hidden;
       radiance *= 1.0 - hidden;
       #ifdef RICH
-        // The simple surroundings are too bright beside the car. Found by comparing with the Blender picture.
-        radiance *= 0.5;
-        clearcoatRadiance *= 0.5;
+        // Below the clear coat the paint has no surface of its own that mirrors, only the flakes in it.
+        // The coat mirrors the lamps at full strength. The rest counts less, because the car stands in its own shadow, and
+        // that is not in the picture of the hall. How much less was found by comparing with the Blender picture.
+        radiance *= 0.25;
+        clearcoatRadiance *= mix( 0.4, 1.0, smoothstep( 0.6, 2.0, max( clearcoatRadiance.r, max( clearcoatRadiance.g, clearcoatRadiance.b ) ) ) );
       #endif`,
     );
   };
@@ -258,6 +284,7 @@ const AFTER_LIGHT = "// after the light around the car";
  * A wheel stands in its arch, which takes about half of the light away. */
 function lightAround(shader: Shader, inArch = false): void {
   Object.assign(shader.uniforms, AROUND);
+  mirrorHall(shader);
   shader.fragmentShader = put(shader.fragmentShader, "#include <common>", `#include <common>\n#ifdef RICH\n${GRID}\n#endif`);
   shader.fragmentShader = put(
     shader.fragmentShader,

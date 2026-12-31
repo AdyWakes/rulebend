@@ -12,7 +12,7 @@ import { FloorMirror, MIRROR, type MirrorSize } from "./mirror.ts";
 import { PlainHall } from "./plain.ts";
 import { BigScreen } from "./screen.ts";
 import { carShadow } from "./shadow.ts";
-import { surroundings } from "./surroundings.ts";
+import { FROM_DUCT, FROM_LANE, hallAround, surroundings } from "./surroundings.ts";
 
 type Standard = THREE.MeshStandardMaterial;
 type Part = THREE.Mesh<THREE.BufferGeometry, Standard>;
@@ -20,7 +20,7 @@ type Part = THREE.Mesh<THREE.BufferGeometry, Standard>;
 /** How bright the lamps are in the mirror image of the hall, compared with their covers in the picture. */
 const LAMPS = 1;
 /** The narrow lights beside each lamp, wide enough to be seen in small pictures of the surroundings. Metres. */
-const BARS = { inLight: 1, inMirror: 0.21 } as const;
+const BARS = { inLight: 1, inMirror: 0.1 } as const;
 /** The mirror image in the floor. Low has none. */
 const MIRRORS: Readonly<Record<Exclude<Level, "low">, MirrorSize>> = { medium: { share: 0.25, looks: 6 }, high: { share: 0.5, looks: 9 } };
 /** In the order of `carIds`. */
@@ -63,6 +63,7 @@ export class Lab {
   /** Only there from the first time that Medium or High is used. */
   #plain: PlainHall | undefined;
   readonly #mirror = new FloorMirror();
+  #around: readonly THREE.WebGLRenderTarget[] = [];
   /** The graphics card has its programs. */
   #isPrepared = false;
 
@@ -112,7 +113,10 @@ export class Lab {
     for (const part of [...this.car, this.sled]) hall.addMoving(part);
     hall.addBars("wide bars", lampBars(lamps, BARS.inLight, true));
     this.#plain = hall;
-    this.#parts.mirrored = surroundings(this.#renderer, this.group, LAMPS, lampBars(lamps, BARS.inMirror));
+    hall.addBars("narrow bars", lampBars(lamps, BARS.inMirror));
+    // The real pictures need the programs of the hall. Until then there are simple ones of the same size.
+    this.#parts.mirrored = surroundings(this.#renderer, this.group, LAMPS, FROM_LANE.size);
+    this.#parts.byDuct = this.surroundings;
     MIRROR.mirrorBend.value = this.#parts.relief!;
     // While loading, the programs are made first, see `prepare`.
     if (this.#isPrepared) this.#measureLight();
@@ -127,6 +131,18 @@ export class Lab {
     const next = performance.now();
     makeCarShadow(this.#renderer, this.car, lampsOf(this.group));
     performance.measure("shadow of the car", { start: next });
+    this.#lookAround();
+  }
+
+  /** What the car, all glass and the metal of the hall mirror. Only when the hall itself changes, never in a run. */
+  #lookAround(): void {
+    const start = performance.now();
+    const before = this.#around;
+    this.#around = [FROM_LANE, FROM_DUCT].map((from) => hallAround(this.#renderer, this.#plain!, from));
+    [this.#parts.mirrored, this.#parts.byDuct] = this.#around.map(({ texture }) => texture);
+    this.#parts.isRich = this.#level !== "low";
+    for (const target of before) target.dispose();
+    performance.measure("what the car mirrors", { start });
   }
 
   /** Where the car is, for its shadow. */
@@ -210,7 +226,10 @@ export class Lab {
   addProps(): void {
     if (this.#props) {
       this.group.add(this.#props);
-      this.#plain?.add([this.#props]);
+      if (this.#plain) {
+        this.#plain.add([this.#props]);
+        this.#lookAround();
+      }
     }
     this.#props = undefined;
     LIGHT_BEHIND_PROPS.value = 0;
@@ -259,8 +278,9 @@ class Parts {
   readonly #dressed = new Map<string, Standard>();
   /** What moves, the floor below it, and the metal of the hall. */
   readonly #changing = new Map<Standard, "car" | "floor" | "metal">();
-  /** What the car mirrors on Medium and High. */
+  /** What the car and the metal of the hall mirror on Medium and High, and the same for the duct. */
   mirrored: THREE.Texture | undefined;
+  byDuct: THREE.Texture | undefined;
   #isRich = false;
   #floor: FloorTextures | undefined;
   /** The relief of the concrete, see `MIRROR`. */
@@ -278,7 +298,7 @@ class Parts {
   }
 
   #enrich(material: Standard): void {
-    if (this.#changing.get(material) === "car") material.envMap = this.#isRich ? this.mirrored! : null;
+    if (this.#changing.get(material) !== "floor") material.envMap = this.#isRich ? (material.name === "duct_steel" ? this.byDuct! : this.mirrored!) : null;
     setRich(material, this.#isRich);
   }
 
@@ -355,8 +375,10 @@ class Parts {
     if (material.transparent) material.depthWrite = false;
     const { intensity } = this.list.light;
     let made: Standard;
-    if (material.name.endsWith("_glass")) made = glassMaterial(material, material.name === "car_glass" ? 0.88 : 0.85);
-    else if (light) {
+    if (material.name.endsWith("_glass")) {
+      made = glassMaterial(material, material.name === "car_glass" ? 0.88 : 0.85);
+      this.#follow(made, "car");
+    } else if (light) {
       const map = this.#lights.get(light);
       if (!map) throw new Error(`There is no light map "${light}"`);
       made = material.name === "floor_concrete" ? floorMaterial(material, map, intensity, this.#floor!) : hallMaterial(material, map, intensity, light !== "props");
