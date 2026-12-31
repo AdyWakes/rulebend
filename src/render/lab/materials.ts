@@ -67,6 +67,27 @@ export function hallMaterial(from: Standard, light: THREE.Texture, intensity: nu
   return material;
 }
 
+/** How a piece of the floor lies in its light map: this many times x and z, and then moved. It begins at `from`. */
+export interface FloorPiece {
+  readonly from: number;
+  readonly scale: number;
+  readonly move: readonly [number, number];
+}
+
+/** Paint on the floor that can lie anywhere, so it finds its light by its place in the hall. */
+export function paintMaterial(color: number, light: THREE.Texture, intensity: number, [first, second]: readonly [FloorPiece, FloorPiece]): Standard {
+  const material = hallMaterial(new THREE.MeshStandardMaterial({ color, roughness: 0.7, transparent: true, depthWrite: false }), light, intensity, true);
+  material.onBeforeCompile = (shader) => {
+    bake(shader, true);
+    const at = ({ scale, move }: FloorPiece) => `place * ${scale.toFixed(6)} + vec2( ${move.map((value) => value.toFixed(6)).join(", ")} )`;
+    shader.vertexShader = put(shader.vertexShader, "vLightMapUv.y = 1.0 - vLightMapUv.y;", `vec2 place = ( modelMatrix * vec4( position, 1.0 ) ).xz;
+    vLightMapUv = place.x < ${second.from.toFixed(3)} ? ${at(first)} : ${at(second)};
+    vLightMapUv.y = 1.0 - vLightMapUv.y;`);
+  };
+  material.customProgramCacheKey = () => "paint";
+  return material;
+}
+
 /** The pictures of the floor, by the names in lab.json. */
 export type FloorTextures = Readonly<Record<"a_color" | "a_orm" | "b_color" | "b_orm" | "hall" | "slab" | "lane", THREE.Texture>>;
 

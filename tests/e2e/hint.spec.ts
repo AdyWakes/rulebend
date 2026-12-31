@@ -42,16 +42,19 @@ const ZONE = steps(zoneFrom, zoneTo, 6).flatMap((x) => steps(far, near, 10).map(
 /** The numbers hang below the ruler, in CSS pixels. */
 const NUMBERS = 19;
 
+type Part = readonly [name: string, points: readonly (readonly number[])[], under: number];
+const MARKS: readonly Part[] = [["ruler", RULER, NUMBERS], ["zone", ZONE, 0]];
+
 /** What of the marks is covered by the controls or outside the window. Empty if all is well. */
-async function hidden(page: Page) {
+async function hidden(page: Page, parts = MARKS) {
   // The camera is only sent when something is drawn.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
   return page.evaluate(
-    ([ruler, zone, numbers]) => {
+    (parts) => {
       const { viewMatrix, projectionMatrix } = (window as unknown as { matrices: Record<string, number[]> }).matrices;
       const times = (m: number[], v: readonly number[]) => [0, 1, 2, 3].map((row) => [0, 1, 2, 3].reduce((sum, column) => sum + m[column * 4 + row]! * v[column]!, 0));
       const panel = document.getElementById("panel")!.getBoundingClientRect();
-      const check = (name: string, points: readonly (readonly number[])[], under: number) =>
+      return parts.flatMap(([name, points, under]) =>
         points.flatMap((point) => {
           const [cx, cy, , cw] = times(projectionMatrix!, times(viewMatrix!, [...point, 1])) as [number, number, number, number];
           const [x, y] = [((cx / cw + 1) / 2) * innerWidth, ((1 - cy / cw) / 2) * innerHeight];
@@ -59,10 +62,10 @@ async function hidden(page: Page) {
           const isOutside = x < 0 || x > innerWidth || y < 0 || y + under > innerHeight;
           if (!Number.isFinite(x + y)) return [`${name} at ${point[0]!.toFixed(2)} m not drawn`];
           return isCovered || isOutside ? [`${name} at ${point[0]!.toFixed(2)} m ${isCovered ? "covered" : "outside"}`] : [];
-        });
-      return [...check("ruler", ruler, numbers), ...check("zone", zone, 0)];
+        }),
+      );
     },
-    [RULER, ZONE, NUMBERS] as const,
+    parts,
   );
 }
 
@@ -111,5 +114,29 @@ for (const [width, height] of sizes) {
     await expect(app).toHaveAttribute("data-state", "passed", { timeout: 100_000 });
     await page.waitForTimeout(300);
     expect.soft(await hidden(page), "after a win").toEqual([]);
+  });
+}
+
+/** The car around its front: the bumper, the bonnet, the roof and the tail, on both sides. */
+const carAt = (front: number): Part => [
+  "car",
+  [[0, 0], [0, 0.9], [-1, 1.45], [-3.6, 1.45], [-4, 0.9], [-4, 0]].flatMap(([x, y]) => [-0.85, 0.85].map((z) => [front + x!, y!, z])),
+  0,
+];
+
+for (const [width, height, friction] of [[1280, 720, "55"], [1280, 720, "40"], [1024, 768, "50"], [844, 390, "50"], [390, 844, "50"], [1920, 1080, "45"]] as const) {
+  test(`${width}x${height}: a car that slides too far (friction 0.${friction}) stays beside the controls`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await catchCamera(page);
+    await page.goto("./?lab=0#on-the-line"); // the test hall has the same camera
+    await expect(page.locator("#go")).toBeEnabled();
+    await page.getByRole("slider", { name: "Friction", exact: true }).fill(friction);
+    await page.locator("#go").click();
+    await expect(page.locator("#app")).toHaveAttribute("data-state", "failed", { timeout: 100_000 });
+    await page.waitForTimeout(300);
+    const front = Number.parseFloat((await page.locator("#result dd").nth(1).textContent())!);
+    expect(front).toBeGreaterThan(12);
+    expect.soft(await hidden(page, [carAt(front)])).toEqual([]);
+    await page.screenshot({ path: `pictures/hint/${width}x${height}-far-${friction}.png` });
   });
 }

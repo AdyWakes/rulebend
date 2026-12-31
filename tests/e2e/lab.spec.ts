@@ -159,3 +159,53 @@ test("missions 1 and 3 stay grey and load nothing", async ({ page }) => {
   }
   expect(files).toEqual([]);
 });
+
+test("the player chooses how good the picture is, and that stays", async ({ page }) => {
+  needsCard();
+  const list = page.getByLabel("Picture");
+  await openLab(page);
+  await expect(list).toHaveValue("auto");
+  await expect(app(page)).toHaveAttribute("data-level", /^(low|medium|high)$/);
+  await expect(list.locator("option").first()).toHaveText(/^Automatic \((Low|Medium|High)\)$/);
+
+  await list.selectOption("low");
+  await expect(app(page)).toHaveAttribute("data-level", "low");
+  // Never during a run.
+  await page.locator("#go").click();
+  await expect(app(page)).toHaveAttribute("data-state", "running");
+  await list.selectOption("high");
+  await expect(app(page)).toHaveAttribute("data-state", "failed");
+  await expect(app(page)).toHaveAttribute("data-level", "low");
+  await page.locator("#go").click();
+  await expect(app(page)).toHaveAttribute("data-level", "high");
+
+  await page.reload();
+  await expect(app(page)).toHaveAttribute("data-view", "lab", { timeout: 30_000 });
+  await expect(list).toHaveValue("high");
+  await expect(app(page)).toHaveAttribute("data-level", "high");
+});
+
+test("pictures that come late: one level down, but only after the run", async ({ page }) => {
+  needsCard();
+  await openLab(page);
+  await page.getByLabel("Picture").selectOption("auto");
+  await expect(page.locator("#level option").first()).toHaveText(/\(/);
+  const before = await app(page).getAttribute("data-level");
+  test.skip(before === "low", "This computer is at the lowest level already.");
+  await page.locator("#go").click();
+  // Something else keeps the computer busy.
+  const during = await page.evaluate(async () => {
+    const levels = new Set<string>();
+    const page = document.getElementById("app")!;
+    while (page.dataset.state === "running") {
+      const start = performance.now();
+      while (performance.now() - start < 35);
+      levels.add(page.dataset.level!);
+      await new Promise(requestAnimationFrame);
+    }
+    return [...levels];
+  });
+  expect(during).toEqual([before]);
+  await page.locator("#go").click();
+  await expect(app(page)).toHaveAttribute("data-level", before === "high" ? "medium" : "low");
+});

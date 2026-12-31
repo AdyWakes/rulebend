@@ -1,5 +1,6 @@
 import { MISSIONS } from "./missionOrder.ts";
 import { Progress, browserStore, starsFor } from "./progress.ts";
+import { Finder, Pace, choiceFrom, lower, readChoice, saveChoice, type Choice, type Level } from "./quality.ts";
 import { Scene } from "./render/scene.ts";
 import type { GameMission } from "./sim/mission.ts";
 import { defaultSettings } from "./sim/params.ts";
@@ -63,6 +64,16 @@ export class Game {
   #loading: AbortController | undefined;
   /** A file of the lab did not arrive. */
   #isLost = false;
+  /** What the player asked for. An address with ?quality=high counts more, and is not saved. */
+  #choice: Choice = choiceFrom(new URLSearchParams(location.search).get("quality")) ?? readChoice(browserStore());
+  /** Set while the best level is looked for. */
+  #finder: Finder | undefined;
+  /** A level that comes as soon as nothing moves. */
+  #nextLevel: Level | undefined;
+  /** Milliseconds between two pictures on this screen when there is nothing to draw. */
+  #usual = 1000 / 60;
+  /** Of the run that is played now. */
+  #pace: Pace | undefined;
   /** Go was pressed, but the sled is still pushing. The physics has not started. */
   #isLaunching = false;
   #isDirty = true;
@@ -89,6 +100,7 @@ export class Game {
       // Also during a run, when the camera does not react to the controls: a hint may not cover the marks.
       this.#resize();
     });
+    byId<HTMLSelectElement>("level").addEventListener("change", ({ target }) => this.#choose((target as HTMLSelectElement).value as Choice));
     this.#next.addEventListener("click", () => {
       location.hash = MISSIONS[(this.#index + 1) % MISSIONS.length]!.id;
     });
@@ -97,7 +109,7 @@ export class Game {
       if (event.code === "KeyP" && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) this.#showShapes();
       if (event.code !== "Space" || event.ctrlKey || event.altKey || event.metaKey) return;
       // A focused button answers to Space by itself.
-      if (event.target instanceof HTMLButtonElement) return;
+      if (event.target instanceof HTMLButtonElement || event.target instanceof HTMLSelectElement) return;
       event.preventDefault();
       if (event.repeat) return;
       // Leaving the box is what takes over a typed value.
@@ -150,9 +162,11 @@ export class Game {
   /** The lab, the grey room, or how much of the lab is loaded. */
   #showScene(): void {
     const wantsLab = this.#wantsLab && Scene.hasLab(this.#mission);
+    this.#finder = undefined;
     const isWaiting = wantsLab && !this.#scene.isLabReady;
     this.#page.dataset.view = isWaiting ? "loading" : wantsLab ? "lab" : "grey";
     byId("loading").hidden = !isWaiting;
+    byId("quality").hidden = !wantsLab || isWaiting;
     byId("note").hidden = !(this.#isLost && Scene.hasLab(this.#mission));
     this.#go.disabled = isWaiting;
     this.#scene.show(this.#mission, this.#runner, wantsLab);
@@ -171,6 +185,8 @@ export class Game {
         Object.assign(byId<HTMLProgressElement>("bar"), { max: all, value: got });
       });
       rehearse(mission);
+      if (this.#page.dataset.view === "loading") await this.#measure();
+      if (signal.aborted) return;
     } catch (error) {
       if (signal.aborted) return;
       console.warn("The lab could not be loaded.", error);
@@ -180,7 +196,7 @@ export class Game {
       this.#loading = undefined;
     }
     // In the meantime the player may have opened another mission.
-    if (this.#page.dataset.view === "loading") this.#showScene();
+    if (["loading", "measuring"].includes(this.#page.dataset.view!)) this.#showScene();
     if (!this.#wantsLab) return;
     try {
       await this.#scene.loadProps(new AbortController().signal);
@@ -188,6 +204,67 @@ export class Game {
       console.warn("The small things in the lab could not be loaded.", error);
     }
     this.#isDirty = true;
+  }
+
+  /** Draws the hall behind the loading bar, and finds out how good the picture can be. */
+  async #measure(): Promise<void> {
+    this.#page.dataset.view = "measuring";
+    this.#scene.show(this.#mission, this.#runner, true);
+    this.#resize();
+    if (this.#choice !== "auto") {
+      this.#scene.level = this.#choice;
+      this.#showLevel();
+      return;
+    }
+    this.#scene.level = "high";
+    this.#finder = new Finder();
+    while (this.#finder) await new Promise(requestAnimationFrame);
+  }
+
+  /** One more picture for the search. A run that begins in the meantime ends it. */
+  #look(milliseconds: number): void {
+    const finder = this.#finder!;
+    const answer = finder.add(milliseconds);
+    if (answer === "more") return;
+    this.#usual = finder.usual;
+    this.#scene.level = finder.level;
+    if (answer === "found") this.#finder = undefined;
+    this.#showLevel();
+  }
+
+  /** The player chooses. During a run the new picture waits for its end. */
+  #choose(choice: Choice): void {
+    this.#choice = choice;
+    saveChoice(browserStore(), choice);
+    this.#finder = undefined;
+    this.#nextLevel = choice === "auto" ? "high" : choice;
+    this.#showLevel();
+  }
+
+  #showLevel(): void {
+    const list = byId<HTMLSelectElement>("level");
+    const level = this.#nextLevel ?? this.#scene.level;
+    list.value = this.#choice;
+    list.options[0]!.text = this.#choice === "auto" && !this.#finder ? `Automatic (${level[0]!.toUpperCase()}${level.slice(1)})` : "Automatic";
+    this.#page.dataset.level = this.#scene.level;
+    this.#isDirty = true;
+  }
+
+  /** Between runs: the new level, if there is one. */
+  #changeLevel(level: Level): void {
+    this.#nextLevel = undefined;
+    this.#scene.level = level;
+    if (this.#choice === "auto" && level === "high") this.#finder = new Finder(this.#usual);
+    this.#showLevel();
+  }
+
+  /** A run is over. If its pictures came late, the next one gets a simpler picture, unless the player wants this one. */
+  #judgePace(): void {
+    const pace = this.#pace;
+    this.#pace = undefined;
+    if (this.#choice !== "auto" || !pace?.isLate || this.#scene.level === "low") return;
+    console.info(`${pace.late} of ${pace.count} pictures came late. The next run gets a simpler picture.`);
+    this.#nextLevel = lower(this.#scene.level);
   }
 
   #showScreen(): void {
@@ -210,6 +287,10 @@ export class Game {
     if (this.#state === "ready") {
       this.#goes++;
       if (!this.#isWon) this.#progress.went(this.#mission.id, this.#goes);
+      // Who presses Go while the best level is looked for plays with the one that is on trial.
+      this.#finder = undefined;
+      this.#pace = this.#scene.isLab ? new Pace(this.#usual) : undefined;
+      this.#showLevel();
       this.#isLaunching = this.#scene.pull();
       if (!this.#isLaunching) this.#runner.start();
       this.#hints = 0;
@@ -223,6 +304,7 @@ export class Game {
     if (state === "passed" || state === "failed") {
       this.#lastTry = `Last try: ${settingsText(this.#sliders.settings, this.#mission.sliders)} → ${outcomeOf(this.#mission, this.#runner).join(", ")}`;
     }
+    this.#judgePace();
     this.#isLaunching = false;
     this.#runner.reset();
     this.#scene.reset();
@@ -314,11 +396,16 @@ export class Game {
     }
     const seconds = (time - this.#lastFrame) / 1000;
     this.#lastFrame = time;
+    if (this.#nextLevel && this.#state === "ready") this.#changeLevel(this.#nextLevel);
+    if (this.#finder) this.#look(1000 * seconds);
+    // The first picture of a run also has the time before it.
+    if (this.#state === "running" && this.#shown.state === "running") this.#pace?.add(1000 * seconds);
     const played = this.#runner.advance(seconds);
     const { hit } = this.#runner;
     if (this.#state !== this.#shown.state || hit?.sentence !== this.#shown.hit) this.#showState();
     // With nothing to show, the graphics card gets a rest.
-    if (played > 0 || this.#isDirty || this.#scene.isBusy) {
+    const isNeeded = this.#finder ? !this.#finder.isEmpty : played > 0 || this.#isDirty || this.#scene.isBusy;
+    if (isNeeded) {
       this.#isDirty = false;
       this.#scene.draw(seconds);
     }

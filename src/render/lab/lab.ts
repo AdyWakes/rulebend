@@ -4,7 +4,7 @@ import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { CAR } from "../../sim/car.ts";
 import { Download, readList, type LabList } from "./files.ts";
-import { LIGHT_BEHIND_PROPS, carMaterial, floorMaterial, glassMaterial, hallMaterial, type FloorTextures } from "./materials.ts";
+import { LIGHT_BEHIND_PROPS, carMaterial, floorMaterial, glassMaterial, hallMaterial, paintMaterial, type FloorPiece, type FloorTextures } from "./materials.ts";
 import { BigScreen } from "./screen.ts";
 import { carShadow } from "./shadow.ts";
 import { surroundings } from "./surroundings.ts";
@@ -126,6 +126,11 @@ export class Lab {
     this.#props = props;
   }
 
+  /** Fresh paint for a mark that can lie anywhere on the floor. */
+  paint(color: number): Standard {
+    return this.#parts.paint(color, piecesOf(found(this.group, "floor") as Part));
+  }
+
   /** The props are loaded, but not in the picture yet. */
   get hasNews(): boolean {
     return this.#props !== undefined;
@@ -217,6 +222,10 @@ class Parts {
     this.#floor = Object.fromEntries(names.map((name, i) => [name, textures[i]!])) as unknown as FloorTextures;
   }
 
+  paint(color: number, pieces: readonly [FloorPiece, FloorPiece]): Standard {
+    return paintMaterial(color, this.#lights.get("floor")!, this.list.light.intensity, pieces);
+  }
+
   parse(file: ArrayBuffer): Promise<GLTF> {
     return this.#loader.parseAsync(file, "");
   }
@@ -292,6 +301,24 @@ class SharedTextures extends KTX2Loader {
     if (name) this.get(name).then(onLoad, onError);
     else super.load(url, onLoad, onProgress, onError);
   }
+}
+
+/** The floor is too long for its light map, so it was cut in two. Both pieces lie straight in it. */
+function piecesOf({ geometry }: Part): readonly [FloorPiece, FloorPiece] {
+  const [places, uvs, index] = [geometry.getAttribute("position"), geometry.getAttribute("uv1"), geometry.getIndex()!];
+  const pieces = new Map<string, FloorPiece>();
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [0, 1, 2].map((k) => index.getX(i + k)).sort((a, b) => places.getX(a) - places.getX(b));
+    const [a, b] = [corners[0]!, corners[2]!];
+    const scale = (uvs.getX(b) - uvs.getX(a)) / (places.getX(b) - places.getX(a));
+    const move = [uvs.getX(a) - scale * places.getX(a), uvs.getY(a) - scale * places.getZ(a)] as const;
+    const from = places.getX(a);
+    const key = move.map((value) => value.toFixed(2)).join();
+    pieces.set(key, { from: Math.min(from, pieces.get(key)?.from ?? Infinity), scale, move });
+  }
+  const list = [...pieces.values()].sort((a, b) => a.from - b.from);
+  if (list.length !== 2) throw new Error(`The floor has ${list.length} pieces, expected 2`);
+  return list as unknown as readonly [FloorPiece, FloorPiece];
 }
 
 /** The name of the light map of a mesh. The files write it at the node, which can have several meshes. */

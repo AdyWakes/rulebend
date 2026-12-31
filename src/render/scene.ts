@@ -12,6 +12,7 @@ import { frame, type Area, type Box } from "./framing.ts";
 import { LAB_FILM } from "./lab/film.ts";
 import { Lab, type Measured, type Progress } from "./lab/lab.ts";
 import type { ScreenText } from "./lab/screen.ts";
+import type { Level } from "../quality.ts";
 import { targetRange } from "../sim/target.ts";
 import { PathLine } from "./path.ts";
 import { RulerLine, declutter } from "./ruler.ts";
@@ -25,9 +26,9 @@ const FLASH_SECONDS = 1.2;
 const FOV = 28;
 /**
  * Every pixel of the lab costs a lot. On a laptop with two graphics cards, Chrome takes the weak one, and that one
- * can draw so many of them 60 times per second. A larger window shows the same picture enlarged.
+ * can draw 1920 x 1080 of them 60 times per second. A larger window shows the same picture enlarged.
  */
-const MOST_PIXELS = 1920 * 1080;
+const MOST_PIXELS: Readonly<Record<Level, number>> = { low: 1920 * 1080, medium: 1920 * 1080, high: 2560 * 1440 };
 /** Before the run the sled pulls the car back, and then pushes it up to its launch point. Metres and seconds. */
 const PULL = { distance: 0.9, back: 0.28 } as const;
 
@@ -42,6 +43,7 @@ export class Scene {
   #below = Infinity;
   #lab: Lab | undefined;
   #screenText: ScreenText | undefined;
+  #level: Level = "low";
 
   constructor(canvas: HTMLCanvasElement) {
     this.#canvas = canvas;
@@ -101,6 +103,16 @@ export class Scene {
     if (lab) await this.#prepare((camera, scene) => lab.loadProps(camera, scene, signal), lab);
   }
 
+  /** How much the picture of the lab may cost. Changes it at once, so never during a run. */
+  get level(): Level {
+    return this.#level;
+  }
+
+  set level(level: Level) {
+    this.#level = level;
+    this.#fit();
+  }
+
   /** The words on the big screen of the lab. */
   set screenText(text: ScreenText) {
     this.#screenText = text;
@@ -125,8 +137,12 @@ export class Scene {
   resize(free: Area, below: number): void {
     this.#free = free;
     this.#below = below;
+    this.#fit();
+  }
+
+  #fit(): void {
     const { clientWidth, clientHeight } = this.#canvas;
-    const most = this.isLab ? Math.sqrt(MOST_PIXELS / Math.max(1, clientWidth * clientHeight)) : Infinity;
+    const most = this.isLab ? Math.sqrt(MOST_PIXELS[this.#level] / Math.max(1, clientWidth * clientHeight)) : Infinity;
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2, most));
     this.#renderer.setSize(clientWidth, clientHeight, false);
     this.#aim();
@@ -159,11 +175,25 @@ export class Scene {
     return {
       fit: this.#stage?.measure() ?? [],
       picture: {
+        level: this.#level, milliseconds: this.#cost(gl),
         triangles: render.triangles, drawCalls: render.calls, textures: memory.textures,
         textureMegabytes: Math.round(this.#stage ? bytesOfTextures(this.#stage.scene) / 1e5 : 0) / 10,
         pixels: `${this.#canvas.width} x ${this.#canvas.height}`, card: `${gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}`,
       },
     };
+  }
+
+  /** What one picture costs the graphics card and the processor together, without waiting for the screen. */
+  #cost(gl: WebGLRenderingContext | WebGL2RenderingContext): number {
+    const pixel = new Uint8Array(4);
+    const draw = (count: number) => {
+      for (let i = 0; i < count; i++) this.draw(0);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); // this waits until everything is drawn
+    };
+    draw(20);
+    const start = performance.now();
+    draw(60);
+    return Math.round((performance.now() - start) / 0.6) / 100;
   }
 
   /** Draws the world as it is now. `seconds` is the time since the last frame. */
@@ -292,7 +322,7 @@ class Stage {
       for (const paint of look.paint) scene.add(paintMesh(paint, this.#goal));
     }
 
-    if (look.marks) scene.add((this.#mark = look.marks === "landing" ? cross() : stopLine()));
+    if (look.marks) scene.add((this.#mark = look.marks === "landing" ? cross() : stopLine(lab)));
 
     const size = look.view.x[1] - look.view.x[0];
     // In the lab the numbers are painted on the floor.
@@ -532,7 +562,8 @@ class Stage {
     this.#mark.visible = place !== undefined;
     if (!place) return;
     // The front that stopped is above the ground, but its mark belongs on it.
-    this.#mark.position.set(place[0], (this.#target.check === "restsInZone" ? 0 : place[1]) + 0.03, 0);
+    // Just above the paint of the zone. In the grey view that paint is 18 mm thick.
+    this.#mark.position.set(place[0], this.#target.check === "restsInZone" ? (this.#lab ? 0.0016 : 0.02) : place[1] + 0.03, 0);
     this.#mark.material.color.set(passed ? COLORS.dark : COLORS.danger);
   }
 
@@ -555,6 +586,11 @@ class Stage {
   #widen(recording: Recording): boolean {
     if (this.#state !== "running") return false;
     const [px, py] = recording.at(recording.steps).subarray(this.#followed.offset) as unknown as Vec3;
+    if (this.hall) {
+      if (px + CAR.bodySize[0] / 2 <= this.hall.follow) return false;
+      this.#furthest = [px, 0, 0];
+      return true;
+    }
     const { x, y } = this.box;
     const margin = Math.min(1, 0.04 * (this.#view.x[1] - this.#view.x[0]));
     const isOutside = px - margin < x[0] || px + margin > x[1] || py + margin > y[1];
@@ -691,9 +727,13 @@ function geometryOf(object: Exclude<MissionObject, { type: "car" }>): THREE.Buff
   }
 }
 
-/** Across the ground, a bit wider than the car, so it shows on both sides of it. */
-function stopLine(): Solid {
-  const mesh: Solid = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 6.6), new THREE.MeshStandardMaterial({ color: COLORS.danger }));
+/** A thin line of paint across the lane, up to the numbers, so it shows on both sides of the car. */
+function stopLine(lab: Lab | undefined): Solid {
+  const [far, near] = [-2.5, 3.4];
+  const geometry = new THREE.PlaneGeometry(0.05, near - far).rotateX(-Math.PI / 2).translate(0, 0, (near + far) / 2);
+  const material = lab?.paint(COLORS.danger) ?? new THREE.MeshStandardMaterial({ color: COLORS.danger });
+  const mesh: Solid = new THREE.Mesh(geometry, material);
+  mesh.renderOrder = 5; // after the paint of the zone and before the shadow of the car, see `Lab`
   mesh.visible = false;
   return mesh;
 }

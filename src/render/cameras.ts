@@ -22,6 +22,8 @@ export interface HallCamera {
   readonly tall: Stand;
   /** What has to be in the picture and beside the controls. */
   readonly points: readonly Point[];
+  /** So far the front of the car may go before the camera follows it. Up to there `points` keep it in the picture. */
+  readonly follow: number;
   /** The end of the marks on the floor. It may also be below the controls, which makes everything larger. */
   readonly end: Point;
   /** The right edge of the goal zone, from its far to its near corner. It may reach below the controls, but not behind them. */
@@ -45,6 +47,7 @@ export const HALL_CAMERAS: Readonly<Record<string, HallCamera>> = {
       [12, 1, 0.85],
       [11, 1.45, 0.85],
     ],
+    follow: 12,
     end: [14.2, 0, 3.4],
     edge: [
       [12.15, 0, -2.5],
@@ -63,7 +66,7 @@ const GAP = 24;
 const alongLane = (aspect: number) => 1 - MathUtils.smoothstep(aspect, 0.75, 1.25);
 
 /**
- * `furthest` is how far the object has gone, if that is outside the usual view. `below` is where the
+ * `furthest` is where the middle of the car is, once its front has passed `follow`. `below` is where the
  * controls beside the free part end. The window goes on under them.
  */
 export function standInHall(
@@ -88,12 +91,12 @@ export function standInHall(
     return [x / -z, y / -z] as const;
   };
   const start = slope([0, -NUMBERS, end[2]]);
-  const beside = [...points.map(slope), start];
-  // `furthest` is its middle. A car has 2 m in front of that, and is 1.7 m wide.
-  const ahead = furthest ? [-0.85, 0.85].map((z) => slope([furthest[0] + 2, 0, furthest[2] + z])) : [];
+  // The whole car stays beside the controls: 2 m in front of its middle, 1.7 m wide, with its bonnet and its roof.
+  const car = furthest ? ([[2, 0], [2, 1], [1, 1.45]] as const).flatMap(([x, y]) => [-0.85, 0.85].map((z) => slope([furthest[0] + x, y, furthest[2] + z]))) : [];
+  const beside = [...points.map(slope), start, ...car];
   const [line, numbers] = [slope(end), slope([end[0], end[1] - NUMBERS, end[2]])];
   const [zoneFar, zoneNear] = [slope(zone[0]), slope(zone[1])];
-  const floor = [line, numbers, ...ahead];
+  const floor = [line, numbers];
   const all = [...beside, ...floor];
   const left = Math.min(...all.map(([x]) => x));
   const [bottom, top] = [Math.min(...all.map(([, y]) => y)), Math.max(...all.map(([, y]) => y))];
