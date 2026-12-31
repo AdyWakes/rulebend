@@ -1,6 +1,6 @@
 # Day log, 25 to 31 December 2026
 
-Ten parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18, prompt G19, picture levels, prompt G20. Doubts are under each part.
+Eleven parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18, prompt G19, picture levels, prompt G20, prompt G21. Doubts are under each part.
 
 ## 1. The open hint
 
@@ -597,3 +597,49 @@ Repairs, all only in the hall:
 - "Reflections count half" is a number by eye. G22 replaces it.
 - Battery was not measured, because the laptop was plugged in.
 - Measuring the light makes loading longer: about 0.3 s when the computer is quiet, several seconds when it is full. G21 makes this shorter.
+
+## 11. Prompt G21: the polished floor
+
+**Result:** the floor mirrors the lamps, the wall, the barriers and the car, soft and broken, never like a mirror. All marks are as easy to read as before. The far floor is 5% darker than the target. Without reflections it was 16%.
+
+`g21_target_off_on.jpg`: target, reflections off, High, Medium, and High after a won run.
+
+| Area | Target | Off | High | Medium |
+|---|---|---|---|---|
+| Floor near | 119.4 | -2.5% | +2.3% | +2.4% |
+| **Floor far** | 124.6 | **-16.4%** | **-5.0%** | -4.5% |
+| Lane floor | 140.8 | -8.9% | -2.6% | -2.4% |
+| Yellow zone | 152.0 | | +3.1% | +3.1% |
+
+Car, wall and ceiling are as in G20.
+
+**How:** the hall is drawn a second time, upside down and without gloss. Each pixel of the floor looks into that picture 9 times (Medium 6 times), one above the other. The higher the mirrored thing and the rougher the concrete, the further apart. Tyres stay clear and lamps become long streaks. Roughness, joints and paint break the image. Low is unchanged (0.000 on average, 1 of 255 at most).
+
+**Rounds**
+
+| Round | Biggest difference | Repair |
+|---|---|---|
+| 1 | Streaks too short, far floor too dark | Wider spread |
+| 2 | Lamps whose image lies below the window were missing | The second picture reaches further down |
+| 3 | Far floor still -9.7% | A third of the light comes from a very blurred image |
+
+**Frame rate** (plugged in, in a real Chrome window)
+
+| Graphics chip and window | Other programs | Level | Pictures per second | Average | Worst | Late |
+|---|---|---|---|---|---|---|
+| GTX 1650, 2560 x 1170 | 30% | High | **58.4** | 17.13 ms | 50.1 ms | 31 of 627 |
+| GTX 1650, 2130 x 973 | 43% | Low, its own choice | **56.9** | 17.57 ms | 41.6 ms | 65 of 611 |
+| Radeon, 2130 x 973 | 94% | Low, its own choice | **48.3** | 20.7 ms | 66.5 ms | 190 of 504 |
+
+- **No quiet moment came:** other programs (a video job and renders) used the processor all the time, so none of these rows is fair. On such a computer the game chose Low by itself, also on the GTX 1650. That is what the choice is for.
+- High: 123 draw calls and 562535 triangles, counted with the second picture. ART.md allows 180 and 450,000. First load 23.02 MB.
+
+**Checks**
+- Browser tests on the laptop: **39 of 39**. The first try had 5 failures, all from waiting too long, while I was building and taking pictures at the same time. Two of them never show this hall.
+- Physics: `src/sim`, missions and winning ranges unchanged. 3 of 3 missions, 21 of 21 tests of the mission tester. **427 of 430 unit tests: 3 went over their limit of 5 seconds** on the full processor. The three files that hold them, run once with 60 seconds: 107 of 107 right. The tests themselves were not changed. GitHub runs them with their own limits.
+
+**Doubts**
+- **The yellow zone cannot be mirrored in the floor**, because it is paint on that same floor. Its own paint shows the soft reflections.
+- The red patch in front of the car is a little stronger than in the target.
+- The floor directly below the car is lighter than in the target.
+- Battery not measured: the laptop was plugged in.
