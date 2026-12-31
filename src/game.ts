@@ -179,6 +179,8 @@ export class Game {
     const { signal } = (this.#loading = new AbortController());
     const mission = this.#mission;
     try {
+      // The programs of the graphics card depend on the level, so it is known before they are made.
+      this.#scene.level = this.#choice === "auto" ? "high" : this.#choice;
       await this.#scene.loadLab(signal, ({ got, all, isLast }) => {
         const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1);
         byId("loaded").textContent = isLast ? "Getting the test hall ready …" : `Loading the test hall: ${megabytes(got)} of ${megabytes(all)} MB`;

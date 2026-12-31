@@ -1,10 +1,11 @@
 /*
  * Takes pictures of mission 2 in the lab, always in the same way, to compare them:
  *   npm run build
- *   node tools/picture.mjs OUT.png [level=high] [size=1920x1080] [friction=0.6] [at=slide] [plain] [dist=dist] [wait=ms] [saving] [+ NEXT.png ...]
+ *   node tools/picture.mjs OUT.png [level=high] [size=1920x1080] [friction=0.6] [at=slide] [plain] [dist=dist] [wait=ms] [saving] [tweak=FILE.json] [times] [+ NEXT.png ...]
  * With friction it presses Go and waits for the end of the run, or takes the picture in the middle of it with at=slide.
  * plain leaves out the text and the controls, as in art/reference/target_game.png. Pictures are separated by +, and
- * two of them are taken at the same time.
+ * two of them are taken at the same time. tweak tries something without a new build: a list of [old, new] texts for the
+ * programs of the graphics card. times prints what the game has measured while it was loading.
  */
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -27,17 +28,27 @@ const serve = (folder) =>
     }).listen(0, () => done(server));
   });
 
-async function take(browser, { out, level, size, dist, friction, at, plain, wait }) {
+async function take(browser, { out, level, size, dist, friction, at, plain, wait, tweak, times }) {
   const server = await serve(dist);
   const [width, height] = size.split("x").map(Number);
   const page = await browser.newPage({ viewport: { width, height } });
   page.setDefaultTimeout(90_000);
+  if (tweak) {
+    await page.addInitScript((pairs) => {
+      const { shaderSource } = WebGL2RenderingContext.prototype;
+      WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
+        for (const [from, to] of pairs) source = source.replaceAll(from, () => to);
+        shaderSource.call(this, shader, source);
+      };
+    }, JSON.parse(await readFile(tweak, "utf8")));
+  }
   page.on("console", (message) => ["error", "warning"].includes(message.type()) && console.log(out, message.type(), message.text().slice(0, 2500)));
   page.on("pageerror", (error) => console.log(out, "error", error.stack));
   try {
     await page.goto(`http://localhost:${server.address().port}/rulebend/?lab=1&quality=${level}#on-the-line`);
     await page.waitForFunction(() => document.querySelector("#go:enabled") && ["lab", "grey"].includes(document.getElementById("app").dataset.view));
     await page.waitForTimeout(Number(wait)); // the small things come in
+    if (times) console.log(out, await page.evaluate(() => performance.getEntriesByType("measure").map(({ name, duration }) => `${name}: ${Math.round(duration)} ms`).join(", ")));
     if (plain) await page.addStyleTag({ content: "#app > :not(#scene) { visibility: hidden !important; }" });
     if (friction) {
       await page.evaluate((value) => {

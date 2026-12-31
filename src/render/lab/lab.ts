@@ -2,9 +2,13 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import type { Level } from "../../quality.ts";
 import { CAR } from "../../sim/car.ts";
+import { makeCarShadow, measureLight, moveCarShadow } from "./carLight.ts";
 import { Download, readList, type LabList } from "./files.ts";
-import { LIGHT_BEHIND_PROPS, carMaterial, floorMaterial, glassMaterial, hallMaterial, paintMaterial, type FloorPiece, type FloorTextures } from "./materials.ts";
+import { lampBars, lampsOf } from "./lamps.ts";
+import { LIGHT_BEHIND_PROPS, carMaterial, floorMaterial, glassMaterial, hallMaterial, paintMaterial, setRich, type FloorPiece, type FloorTextures } from "./materials.ts";
+import { plainCopy } from "./plain.ts";
 import { BigScreen } from "./screen.ts";
 import { carShadow } from "./shadow.ts";
 import { surroundings } from "./surroundings.ts";
@@ -14,6 +18,10 @@ type Part = THREE.Mesh<THREE.BufferGeometry, Standard>;
 
 /** How bright the lamps are in the mirror image of the hall, compared with their covers in the picture. */
 const LAMPS = 1;
+/** The narrow lights beside each lamp, wide enough to be seen in small pictures of the surroundings. Metres. */
+const BARS = { inLight: 1, inMirror: 0.21 } as const;
+/** What gives the car its light. The rest is too small or too far away for that. */
+const LARGE = /^(floor|core_walls|goal_zone_fill|screen_face)/;
 /** In the order of `carIds`. */
 const WHEELS = ["wheel_front_left", "wheel_front_right", "wheel_rear_left", "wheel_rear_right"] as const;
 const FIRST = ["lab_core", "car", "launcher"] as const;
@@ -50,6 +58,7 @@ export class Lab {
   readonly #renderer: THREE.WebGLRenderer;
   readonly #parts: Parts;
   #props: THREE.Object3D | undefined;
+  #isRich = false;
 
   private constructor(renderer: THREE.WebGLRenderer, parts: Parts, files: Record<(typeof FIRST)[number], GLTF>) {
     this.#renderer = renderer;
@@ -70,6 +79,39 @@ export class Lab {
     freeze(launcher.scene);
     this.group.add(hall.scene, launcher.scene, this.sled, this.shadow, ...this.car);
     this.goal = (found(hall.scene, "goal_zone_fill") as Part).material;
+  }
+
+  /** Medium and High have more light and shadow than Low. The first time this takes a moment, so never during a run. */
+  set level(level: Level) {
+    const isRich = level !== "low";
+    if (isRich === this.#isRich) return;
+    this.#isRich = isRich;
+    if (isRich && !this.#parts.mirrored) this.#measureHall();
+    this.#parts.isRich = isRich;
+    this.shadow.visible = !isRich;
+  }
+
+  /** What the car gets of the hall: soft light from everywhere, reflections, and the lamps that it hides from the floor. */
+  #measureHall(): void {
+    const start = performance.now();
+    const lamps = lampsOf(this.group);
+    const moving = new Set<THREE.Object3D>([...this.car, this.sled, this.shadow]);
+    const hall = plainCopy(this.group.children.filter((part) => !moving.has(part)), LARGE);
+    hall.add(lampBars(lamps, BARS.inLight, true));
+    measureLight(this.#renderer, hall);
+    performance.measure("light grid", { start });
+    const next = performance.now();
+    makeCarShadow(this.#renderer, this.car, lamps);
+    performance.measure("shadow of the car", { start: next });
+    this.#parts.mirrored = surroundings(this.#renderer, this.group, LAMPS, lampBars(lamps, BARS.inMirror));
+    performance.measure("light around the car", { start });
+  }
+
+  /** Where the car is, for its shadow. */
+  placeShadow({ x, z }: THREE.Vector3Like): void {
+    this.shadow.position.x = x;
+    this.shadow.position.z = z;
+    moveCarShadow(x);
   }
 
   /** Fetches what the first picture needs. The props come later, see `addProps`. */
@@ -183,12 +225,34 @@ class Parts {
   readonly #textures: SharedTextures;
   readonly #lights = new Map<string, THREE.Texture>();
   readonly #dressed = new Map<string, Standard>();
+  /** What moves, the floor below it, and the metal of the hall. */
+  readonly #changing = new Map<Standard, "car" | "floor" | "metal">();
+  /** What the car mirrors on Medium and High. */
+  mirrored: THREE.Texture | undefined;
+  #isRich = false;
   #floor: FloorTextures | undefined;
 
   constructor(renderer: THREE.WebGLRenderer, list: LabList) {
     this.list = list;
     this.#textures = new SharedTextures().detectSupport(renderer) as SharedTextures;
     this.#loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(this.#textures);
+  }
+
+  set isRich(isRich: boolean) {
+    this.#isRich = isRich;
+    for (const material of this.#changing.keys()) this.#enrich(material);
+  }
+
+  #enrich(material: Standard): void {
+    if (this.#changing.get(material) === "car") material.envMap = this.#isRich ? this.mirrored! : null;
+    setRich(material, this.#isRich);
+  }
+
+  /** From now on this material follows the level. */
+  #follow(material: Standard, what: "car" | "floor" | "metal"): void {
+    this.#changing.set(material, what);
+    material.addEventListener("dispose", () => this.#changing.delete(material));
+    if (this.#isRich) this.#enrich(material);
   }
 
   get floorTextures(): THREE.Texture[] {
@@ -223,7 +287,9 @@ class Parts {
   }
 
   paint(color: number, pieces: readonly [FloorPiece, FloorPiece]): Standard {
-    return paintMaterial(color, this.#lights.get("floor")!, this.list.light.intensity, pieces);
+    const paint = paintMaterial(color, this.#lights.get("floor")!, this.list.light.intensity, pieces);
+    this.#follow(paint, "floor");
+    return paint;
   }
 
   parse(file: ArrayBuffer): Promise<GLTF> {
@@ -258,7 +324,12 @@ class Parts {
       const map = this.#lights.get(light);
       if (!map) throw new Error(`There is no light map "${light}"`);
       made = material.name === "floor_concrete" ? floorMaterial(material, map, intensity, this.#floor!) : hallMaterial(material, map, intensity, light !== "props");
-    } else made = carMaterial(material, place === "body");
+      if (light === "floor") this.#follow(made, "floor");
+      else if (material.metalness > 0) this.#follow(made, "metal");
+    } else {
+      made = carMaterial(material, place === "body");
+      this.#follow(made, "car");
+    }
     const screen = material.userData.screen as number | undefined;
     if (screen) {
       made.emissive.set(0xffffff);

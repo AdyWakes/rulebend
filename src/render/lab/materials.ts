@@ -1,7 +1,22 @@
 import * as THREE from "three";
+import { AROUND, CAR_SHADOW, GRID, SHADOW } from "./carLight.ts";
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 type Standard = THREE.MeshStandardMaterial;
+
+/**
+ * What only Medium and High show is behind this word in the programs, so Low stays as it is and costs nothing more.
+ * Both programs of a material are kept, so going back is quick.
+ */
+export function setRich(material: THREE.Material, isRich: boolean): void {
+  const defines = (material.defines ??= {});
+  if (isRich) defines.RICH = "";
+  else delete defines.RICH;
+  material.needsUpdate = true;
+}
+
+/** The place of a pixel in the hall. */
+const PLACE = "( cameraPosition - ( vec4( vViewPosition, 0.0 ) * viewMatrix ).xyz )";
 
 function put(source: string, at: string, code: string): string {
   if (!source.includes(at)) throw new Error(`Three.js has no "${at}" any more`);
@@ -20,10 +35,20 @@ const NO_LAMPS = THREE.ShaderChunk.lights_fragment_begin
 const BAKED = /* glsl */ `
   vec3 baked = texture2D( lightMap, vLightMapUv ).rgb;
   baked = mix( baked, max( baked, vec3( 0.13, 0.105, 0.08 ) ), lightBehindProps * ( 1.0 - smoothstep( 0.0, 0.05, baked.g ) ) );
+  float left = 1.0;
+  #if defined( RICH ) && ! defined( IS_METAL )
+    left = leftByCar( PLACE );
+    baked *= left;
+  #endif
   irradiance += baked * lightMapIntensity;
   #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
     // Metal has only reflections. In the shade it still mirrors the lamps.
     float lit = mix( clamp( dot( baked, vec3( 0.3, 0.5, 0.2 ) ) / BRIGHT, 0.0, 1.0 ), 1.0, metalnessFactor );
+    lit *= left;
+    #if defined( RICH ) && defined( IS_METAL )
+      // The sheets of the roof hang above the lamps. By eye, beside the Blender picture.
+      if ( IS_METAL == 1 ) lit *= 1.0 - 0.83 * smoothstep( 8.0, 8.8, PLACE.y );
+    #endif
     // Light that a surface mirrors cannot come out of its colour too.
     vec3 mirrored = EnvironmentBRDF( geometryNormal, geometryViewDir, material.specularColor, material.specularF90, material.roughness );
     irradiance *= 1.0 - max( mirrored.r, max( mirrored.g, mirrored.b ) );
@@ -40,9 +65,8 @@ export const LIGHT_BEHIND_PROPS = { value: 1 };
 /** From this light on, as on the walls, reflections are at full strength. */
 const BRIGHT = "0.2";
 
-function bake(shader: Shader, hasPropsBefore: boolean): void {
-  shader.uniforms.lightBehindProps = hasPropsBefore ? LIGHT_BEHIND_PROPS : { value: 0 };
-  shader.fragmentShader = put(shader.fragmentShader, "#include <common>", "#include <common>\nuniform float lightBehindProps;");
+/** Copies of a mesh share their places in the light map, and each one moves them by its own offset. */
+export function placeInLightMap(shader: Shader): void {
   shader.vertexShader = put(shader.vertexShader, "#include <common>", "#include <common>\n#ifdef USE_INSTANCING\n attribute vec2 _LIGHT_OFFSET;\n#endif");
   shader.vertexShader = put(
     shader.vertexShader,
@@ -53,8 +77,15 @@ function bake(shader: Shader, hasPropsBefore: boolean): void {
     #endif
     vLightMapUv.y = 1.0 - vLightMapUv.y; // the files count from the top, and EXRLoader from the bottom`,
   );
+}
+
+function bake(shader: Shader, hasPropsBefore: boolean): void {
+  placeInLightMap(shader);
+  shader.uniforms.lightBehindProps = hasPropsBefore ? LIGHT_BEHIND_PROPS : { value: 0 };
+  Object.assign(shader.uniforms, CAR_SHADOW);
+  shader.fragmentShader = put(shader.fragmentShader, "#include <common>", `#include <common>\nuniform float lightBehindProps;\n#ifdef RICH\n${SHADOW}\n#endif`);
   shader.fragmentShader = put(shader.fragmentShader, "#include <lights_fragment_begin>", NO_LAMPS);
-  shader.fragmentShader = put(shader.fragmentShader, "#include <lights_fragment_maps>", BAKED.replace("BRIGHT", BRIGHT));
+  shader.fragmentShader = put(shader.fragmentShader, "#include <lights_fragment_maps>", BAKED.replace("BRIGHT", BRIGHT).replaceAll("PLACE", PLACE));
 }
 
 /** A surface of the hall: lit by its light map alone. Walls and floor have props before them, see above. */
@@ -63,6 +94,7 @@ export function hallMaterial(from: Standard, light: THREE.Texture, intensity: nu
   material.lightMap = light;
   material.lightMapIntensity = intensity;
   material.onBeforeCompile = (shader) => bake(shader, hasPropsBefore);
+  if (material.metalness > 0) (material.defines ??= {}).IS_METAL = material.name === "duct_steel" ? 0 : 1;
   material.customProgramCacheKey = () => "hall";
   return material;
 }
@@ -101,32 +133,16 @@ export function floorMaterial(from: Standard, light: THREE.Texture, intensity: n
   material.map = material.normalMap = material.roughnessMap = material.metalnessMap = null;
   material.color.set(0xffffff);
   material.metalness = 0;
-  const uniforms = Object.fromEntries(Object.entries(textures).map(([name, value]) => [`floor_${name}`, { value }]));
+  delete material.defines!.IS_METAL;
   material.onBeforeCompile = (shader) => {
     bake(shader, true);
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = put(shader.vertexShader, "#include <common>", "#include <common>\nvarying vec2 vFloor;");
-    shader.vertexShader = put(shader.vertexShader, "#include <begin_vertex>", "#include <begin_vertex>\nvFloor = vec2( position.x, - position.z );");
-    let code = shader.fragmentShader;
-    const names = Object.keys(uniforms).map((name) => `uniform sampler2D ${name};`).join("\n");
-    code = put(code, "#include <common>", `#include <common>\nvarying vec2 vFloor;\n${names}\nvec4 floorAt( sampler2D picture, vec2 uv ) { return texture2D( picture, vec2( uv.x, 1.0 - uv.y ) ); }`);
-    code = put(
-      code,
-      "#include <map_fragment>",
-      `vec2 uvA = vFloor / 3.0;
-      vec2 uvB = mat2( ${Math.cos(TURN)}, ${Math.sin(TURN)}, ${-Math.sin(TURN)}, ${Math.cos(TURN)} ) * ( vFloor / 3.7 );
-      vec4 hall = floorAt( floor_hall, ( vFloor + vec2( 30.0, 14.0 ) ) / vec2( 90.0, 26.0 ) );
-      vec4 slab = floorAt( floor_slab, vec2( vFloor.x, vFloor.y + 3.5 ) / 6.0 );
-      vec4 lane = floorAt( floor_lane, ( vFloor + vec2( 6.0, 14.0 ) ) / vec2( 22.0, 26.0 ) );
-      diffuseColor.rgb *= mix( floorAt( floor_a_color, uvA ).rgb, floorAt( floor_b_color, uvB ).rgb, hall.r ) * slab.r * lane.r * ( hall.b * 1.5 + 0.25 );`,
-    );
-    code = put(
-      code,
+    colorFloor(shader, textures);
+    shader.fragmentShader = put(
+      shader.fragmentShader,
       "#include <roughnessmap_fragment>",
       `float roughnessFactor = clamp( mix( floorAt( floor_a_orm, uvA ).g, floorAt( floor_b_orm, uvB ).g, hall.r )
         + ( hall.g - 0.5 ) * 0.36 + ( slab.g - 0.5 ) * 0.5 + ( lane.g - 0.5 ) * 0.6, 0.18, 0.45 );`,
     );
-    shader.fragmentShader = code;
   };
   material.userData.textures = textures;
   material.customProgramCacheKey = () => "floor";
@@ -134,6 +150,24 @@ export function floorMaterial(from: Standard, light: THREE.Texture, intensity: n
 }
 
 const TURN = THREE.MathUtils.degToRad(31);
+
+export function colorFloor(shader: Shader, textures: FloorTextures): void {
+  for (const [name, value] of Object.entries(textures)) shader.uniforms[`floor_${name}`] = { value };
+  shader.vertexShader = put(shader.vertexShader, "#include <common>", "#include <common>\nvarying vec2 vFloor;");
+  shader.vertexShader = put(shader.vertexShader, "#include <begin_vertex>", "#include <begin_vertex>\nvFloor = vec2( position.x, - position.z );");
+  const names = Object.keys(textures).map((name) => `uniform sampler2D floor_${name};`).join("\n");
+  shader.fragmentShader = put(shader.fragmentShader, "#include <common>", `#include <common>\nvarying vec2 vFloor;\n${names}\nvec4 floorAt( sampler2D picture, vec2 uv ) { return texture2D( picture, vec2( uv.x, 1.0 - uv.y ) ); }`);
+  shader.fragmentShader = put(
+    shader.fragmentShader,
+    "#include <map_fragment>",
+    `vec2 uvA = vFloor / 3.0;
+    vec2 uvB = mat2( ${Math.cos(TURN)}, ${Math.sin(TURN)}, ${-Math.sin(TURN)}, ${Math.cos(TURN)} ) * ( vFloor / 3.7 );
+    vec4 hall = floorAt( floor_hall, ( vFloor + vec2( 30.0, 14.0 ) ) / vec2( 90.0, 26.0 ) );
+    vec4 slab = floorAt( floor_slab, vec2( vFloor.x, vFloor.y + 3.5 ) / 6.0 );
+    vec4 lane = floorAt( floor_lane, ( vFloor + vec2( 6.0, 14.0 ) ) / vec2( 22.0, 26.0 ) );
+    diffuseColor.rgb *= mix( floorAt( floor_a_color, uvA ).rgb, floorAt( floor_b_color, uvB ).rgb, hall.r ) * slab.r * lane.r * ( hall.b * 1.5 + 0.25 );`,
+  );
+}
 
 /**
  * Glass without a second look through it: the picture behind gets a little darker, and the reflection is put on
@@ -168,7 +202,7 @@ export function glassMaterial(from: Standard, through: number): Standard {
   return material;
 }
 
-/** The lamps shine on the car more than their covers show. By eye, beside the Blender picture. */
+/** Low has no measured light around the car. The lamps shine on it more than their covers show, so this is by eye. */
 const CAR_LIGHT = "2.7";
 
 /**
@@ -179,22 +213,53 @@ export function carMaterial(from: Standard, isBody: boolean): Standard {
   const material = from.clone();
   // Some small parts of the car were made inside out, such as the strips on its doors. Blender shows both sides.
   Object.assign(material, { side: THREE.DoubleSide, forceSinglePass: true });
-  if (!isBody) return material;
+  if (!isBody) {
+    material.onBeforeCompile = (shader) => lightAround(shader, from.name.startsWith("car_"));
+    material.customProgramCacheKey = () => (from.name.startsWith("car_") ? "car wheel" : "sled");
+    return material;
+  }
   const isOutside = ["car_paint", "car_bumper", "car_decals"].includes(from.name);
   material.onBeforeCompile = (shader) => {
+    lightAround(shader);
     shader.vertexShader = put(shader.vertexShader, "#include <common>", "#include <common>\nvarying vec3 vOnCar;");
     shader.vertexShader = put(shader.vertexShader, "#include <begin_vertex>", "#include <begin_vertex>\nvOnCar = position;");
     shader.fragmentShader = put(shader.fragmentShader, "#include <common>", "#include <common>\nvarying vec3 vOnCar;");
     shader.fragmentShader = put(
       shader.fragmentShader,
-      "#include <lights_fragment_maps>",
-      `#include <lights_fragment_maps>
-      float hidden = 0.6 * ( 1.0 - smoothstep( -0.62, -0.2, vOnCar.y ) );
+      AFTER_LIGHT,
+      `float hidden = 0.6 * ( 1.0 - smoothstep( -0.62, -0.2, vOnCar.y ) );
       ${isOutside ? "" : "hidden = max( hidden, 0.8 * smoothstep( 0.05, 0.25, 0.85 - abs( vOnCar.z ) ) * smoothstep( 0.05, 0.3, 2.0 - abs( vOnCar.x ) ) );\n      hidden = max( hidden, 0.85 * ( 1.0 - smoothstep( 0.36, 0.46, distance( vec2( abs( vOnCar.x ), vOnCar.y ), vec2( 1.25, -0.48 ) ) ) ) ); // the wheel arches"}
-      iblIrradiance *= ${CAR_LIGHT} * ( 1.0 - hidden );
-      radiance *= 1.0 - hidden;`,
+      #ifndef RICH
+        iblIrradiance *= ${CAR_LIGHT};
+      #endif
+      iblIrradiance *= 1.0 - hidden;
+      radiance *= 1.0 - hidden;
+      #ifdef RICH
+        // The simple surroundings are too bright beside the car. Found by comparing with the Blender picture.
+        radiance *= 0.5;
+        clearcoatRadiance *= 0.5;
+      #endif`,
     );
   };
   material.customProgramCacheKey = () => (isOutside ? "car outside" : "car inside");
   return material;
+}
+
+const AFTER_LIGHT = "// after the light around the car";
+
+/** The soft light of the hall at this place, from the measured grid. The reflections still come from the surroundings.
+ * A wheel stands in its arch, which takes about half of the light away. */
+function lightAround(shader: Shader, inArch = false): void {
+  Object.assign(shader.uniforms, AROUND);
+  shader.fragmentShader = put(shader.fragmentShader, "#include <common>", `#include <common>\n#ifdef RICH\n${GRID}\n#endif`);
+  shader.fragmentShader = put(
+    shader.fragmentShader,
+    "#include <lights_fragment_maps>",
+    `#include <lights_fragment_maps>
+    #ifdef RICH
+      iblIrradiance = lightAt( ${PLACE}, inverseTransformDirection( geometryNormal, viewMatrix ) );
+      IN_THE_ARCH
+    #endif
+    ${AFTER_LIGHT}`.replace("IN_THE_ARCH", inArch ? "iblIrradiance *= 0.55;\n radiance *= 0.55;" : ""),
+  );
 }

@@ -11,10 +11,11 @@ const WIDER = 3;
 
 /**
  * What the car mirrors: plain walls, a floor, a roof, and the lamps at their real places. It stands still, so it
- * is made once. It is no picture of the real hall, that comes later.
+ * is made once. It is no picture of the real hall, that comes later. `more` is what only Medium and High mirror.
  */
-export function surroundings(renderer: THREE.WebGLRenderer, hall: THREE.Object3D, lampStrength: number): THREE.Texture {
+export function surroundings(renderer: THREE.WebGLRenderer, hall: THREE.Object3D, lampStrength: number, ...more: THREE.Object3D[]): THREE.Texture {
   const scene = new THREE.Scene();
+  for (const object of more) scene.add(object);
   const box = (color: THREE.Color, size: THREE.Vector3Tuple, at: THREE.Vector3Tuple) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
     mesh.position.set(...at);

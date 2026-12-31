@@ -89,6 +89,7 @@ export class Scene {
   async loadLab(signal: AbortSignal, onProgress: (progress: Progress) => void): Promise<void> {
     if (this.#lab) return;
     const lab = await Lab.load(this.#renderer, signal, onProgress);
+    lab.level = this.#level;
     await this.#prepare((camera, scene) => {
       scene.add(lab.group);
       return lab.prepare(lab.group, camera, scene);
@@ -110,6 +111,7 @@ export class Scene {
 
   set level(level: Level) {
     this.#level = level;
+    if (this.#lab) this.#lab.level = level;
     this.#fit();
   }
 
@@ -510,7 +512,7 @@ class Stage {
   /** Moves the car and the sled together, until the car is back at its start with the speed of the mission. */
   #pushCar(seconds: number): void {
     if (!this.#lab) return;
-    const { car, sled, shadow } = this.#lab;
+    const { car, sled } = this.#lab;
     let back = 0;
     if (this.#pull !== undefined) {
       this.#pull += seconds;
@@ -523,8 +525,7 @@ class Stage {
     }
     for (const part of car) part.position.x -= back;
     sled.position.x = SLED - back;
-    shadow.position.x = car[0]!.position.x;
-    shadow.position.z = car[0]!.position.z;
+    this.#lab.placeShadow(car[0]!.position);
   }
 
   #startFlash(material: THREE.MeshStandardMaterial, color: number): void {
