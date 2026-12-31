@@ -2,7 +2,7 @@
  * Measures mission 2 in the lab on the graphics card of this computer: npm run measure
  * A laptop can have two cards. Chrome takes the one that saves power: npm run measure saving
  * The game chooses its level by itself. For another one: npm run measure high
- * Only some of the windows: npm run measure window (or laptop, phone)
+ * Only some of the windows: npm run measure window (or laptop, phone). Another build: npm run measure dist=FOLDER
  * Needs `npm run build` first. Takes about 20 seconds for each window. Every row has whole runs: launch, sliding, result.
  * Other programs that work at the same time make the times worse, so the first line says how busy the computer is.
  */
@@ -33,7 +33,7 @@ const busy = Math.round(100 * (1 - (times()[0] - before[0]) / (times()[1] - befo
 const power = process.platform === "win32" ? execFileSync("powershell", ["-NoProfile", "-Command", "(Get-CimInstance Win32_Battery).BatteryStatus"]).toString().trim() : "";
 console.log(`other programs use ${busy}% of the processor${busy > 30 ? " (too much for a fair measurement)" : ""} | ${{ 1: "on battery", "": "power unknown" }[power] ?? "plugged in"}`);
 
-const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", `${PORT}`, "--strictPort"], { stdio: "ignore" });
+const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", `${PORT}`, "--strictPort", "--outDir", process.argv.find((word) => word.startsWith("dist="))?.slice(5) ?? "dist"], { stdio: "ignore" });
 for (let i = 0; i < 100; i++) {
   if (await fetch(address).then(({ ok }) => ok, () => false)) break;
   await new Promise((done) => setTimeout(done, 100));

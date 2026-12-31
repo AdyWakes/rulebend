@@ -75,10 +75,18 @@ THE LAB IN THE GAME (G19)
 - The physics is right, the model follows. Key P shows what collides and prints the differences. The limit is 1 cm, and
   tests/unit/lab.test.ts checks it in the files.
 - Props come in only when nothing moves. Until then LIGHT_BEHIND_PROPS lights the black places behind them.
-- The weak graphics chip of the laptop has little time left on battery. So: never more pixels than 1920 x 1080 (MOST_PIXELS),
+- The weak graphics chip of the laptop has little time left on battery. So: never more pixels than MOST_PIXELS allows,
   at most every second picture of a 120 Hz screen (SHORTEST_FRAME), no relief on the floor, and 8 samples only for its joints.
 - `npm run measure` measures on the fast graphics card, `npm run measure saving` on the one that Chrome takes by itself. Do both
   on battery before a push that adds something to the picture. It opens a Chrome window for some seconds.
+
+PICTURE LEVELS
+- Low, Medium and High (src/quality.ts). Low is the hall of G19 and never gets anything new. New effects are only for Medium and High.
+- The game draws 45 pictures per level behind the loading bar, from High down, and takes the first level that is fast enough.
+  Late pictures in a run lower the level by one, but only on Reset, never during a run.
+- The player can choose, and that is saved in this browser. A level chosen by hand is never changed by the game.
+- ?quality=low, medium or high in the address forces a level and saves nothing. Low and Medium draw at most 1920 x 1080 pixels, High 2560 x 1440.
+- `node tools/picture.mjs` takes the same picture of mission 2 at any level and size.
 
 FILES
 - art/source/lab.blend and car.blend. Collections: ROOM_STATIC, PROPS_STATIC,

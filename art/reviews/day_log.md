@@ -1,6 +1,6 @@
-# Day log, 25 to 28 December 2026
+# Day log, 25 to 31 December 2026
 
-Eight parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18, prompt G19. Doubts are under each part.
+Nine parts: the open hint on small screens, fewer triangles, prompt G8, prompt G15, prompt G16, prompt G17, prompt G18, prompt G19, picture levels. Doubts are under each part.
 
 ## 1. The open hint
 
@@ -501,3 +501,47 @@ Repairs, all only in the hall:
 - The air duct is much darker than in the target (88 against 157), because it mirrors only simple boxes. That is G22.
 - **The weak graphics chip has little time left on battery:** about 14 of 16.7 ms per picture. In a measurement with exactly 60 Hz, 15 of 413 pictures came late. Floor reflections and effects (G21 to G24) will not fit there without quality levels (G29). Windows can give Chrome the GTX 1650: Settings, System, Display, Graphics, Chrome, High performance.
 - On a slow line of 10 Mbit/s the first part takes about 15 s. The button for the simple view is there for that.
+
+## 9. Picture levels: Low, Medium, High
+
+**Result:** mission 2 has three levels now. The game measures and chooses by itself, and the player can choose by hand (bottom left, "Picture"). The stop mark is a thin painted line, and a car that slides too far stays beside the controls.
+
+**Levels**
+
+| | Low | Medium | High |
+|---|---|---|---|
+| Hall, car, light maps, marks | as in G19 | as in G19 | as in G19 |
+| Most pixels | 1920 x 1080 | 1920 x 1080 | 2560 x 1440 |
+| New effects from G20 on | never | yes, simpler | yes |
+
+- **Low is exactly the hall of G19.** The same picture from the old and the new build differs by 0.00 of 255 on average and by 1 of 255 at most.
+- **How it chooses:** behind the loading bar it draws 45 pictures on High. If more than 3 come late, it tries Medium, then takes Low. Late means more than 20 ms, or 1.3 times the usual time of this screen.
+- **During play:** if more than 1 of 20 pictures of a run came late, the level goes down by one when the player presses Reset. It never changes during a run, and it never goes up by itself.
+- **By hand:** the choice is saved in the browser. The game never changes a level that was chosen by hand, even if it is slow.
+
+**Frame rate** (`npm run measure`, the laptop **plugged in**)
+
+| Graphics chip and window | Other programs | Level | Pictures per second | Worst | Late (over 20 ms) |
+|---|---|---|---|---|---|
+| **GTX 1650**, real Chrome window, 2560 x 1170 | 17% | High, its own choice | **59.4** | 33.6 ms | 9 of 637 |
+| GTX 1650, 1920 x 1080, 60 Hz | 93% | High | 59.7 | 49.9 ms | 1 of 426, at the start |
+| **Radeon**, real Chrome window, before this change | quiet | (as Low) | **60.3** | 17.7 ms | 0 of 647 |
+| Radeon, real Chrome window | **93%** | Low, its own choice | 50 to 52 | 83.4 ms | 127 of 564 |
+| Radeon, 1920 x 1080, 60 Hz | 82% | Low, its own choice | 53.5 | 50.1 ms | 44 of 382 |
+
+- **The Radeon rows with 82 and 93% are not a fair test.** Two Blender jobs of another project used the whole processor, and the Radeon sits in that processor and shares its power and memory. They were not stopped. They do show that the choice works: with so little left, the game took Low. The rows are repeated in a quiet moment, see G20.
+- 95 draw calls, 417,939 triangles, 196.2 MB of textures, first load **23.01 MB**, all as before.
+
+**Stop mark and car** (`levels_before_after.jpg`: before on the left, after on the right)
+- The stop mark was a thick bar. It is 5 cm wide now, flat paint in the light of the hall, from the far edge of the lane to the numbers, so it shows on both sides of the car.
+- At 1280 x 720 the car stopped behind the controls when it slid too far. The camera goes back a little now as soon as the car leaves the usual view. Tested at 1280 x 720, 1024 x 768, 844 x 390, 390 x 844 and 1920 x 1080.
+
+**Checks**
+- `src/sim` and `src/missions` are unchanged. `npm run solve`: same winning ranges, 5.6 to 7.4, 0.62 to 0.73, 0.8 to 0.87.
+- Types ok, 451 of 451 unit tests (7 new), **39 of 39 browser tests on the laptop** (8 new), 3 of 3 missions, build ok.
+
+**Doubts**
+- **Battery was not measured:** the laptop was plugged in the whole time, and I cannot unplug it.
+- **Medium and Low look the same until G20 to G22 add something.** Medium is only a step for now.
+- Measuring makes the start 0.8 to 2.4 s longer.
+- The choice is made once per visit. If the laptop gets slower later, only late pictures in a run can lower it, and only "Automatic" chosen again raises it.
