@@ -699,3 +699,21 @@ High: 123 draw calls, 562535 triangles, first load 23.02 MB.
 - The orange is a little paler than in the target: more blue in it (52 against 39 on the door).
 - By eye: everything but the lamps counts 40% in the clear coat, and the duct 78%.
 - The other programs were never quiet for long. Both chips should be measured once more on a quiet computer, and on battery.
+
+## 13. Battery measurement before G23 (1 January 2027)
+
+**Result:** on battery, Medium stays above 50 pictures per second on both chips. So the simpler hall for the floor reflection was not built: that was only wanted below 50. No game code changed.
+
+Real Chrome window (`npm run measure window`, with `saving` for the Radeon), laptop on battery (95% at the start, 87% at the end), other programs 4 to 14%. Every case was measured twice, with three whole runs each time.
+
+| Graphics chip and window | Level | Pictures per second | Work for one picture | Worst | Late (over 20 ms) | Triangles |
+|---|---|---|---|---|---|---|
+| GTX 1650, 2560 x 1170 | High, its own choice | **60.0 / 60.0** | 4.75 / 4.84 ms | 25.2 ms | 2 of 1287 (0.2%) | 562535 |
+| GTX 1650, 2130 x 973 | Medium | **59.6 / 59.8** | 3.65 / 4.10 ms | 33.3 ms | 14 of 1281 (1.1%) | 562535 |
+| Radeon, 2130 x 973 | Low, its own choice | **58.9 / 57.7** | 12.75 / 13.27 ms | 33.1 ms | 73 of 1254 (5.8%) | 417939 |
+| Radeon, 2130 x 973 | Medium | **56.3 / 53.9** | 14.72 / 15.59 ms | 33.4 ms | 187 of 1194 (15.7%) | 562535 |
+
+**Doubts**
+- **On battery the Radeon chooses Low**, plugged in it chose Medium. Chrome takes the Radeon by itself on this laptop, so on battery the new reflections are normally not seen.
+- Medium on the Radeon is above 50 on average, but about one picture in six comes late.
+- A simpler hall would probably not change that choice: all effects of Medium together cost the Radeon about 2 ms, and even Low has slightly more late pictures than the 1 in 20 that the game accepts.
